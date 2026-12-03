@@ -67,13 +67,21 @@ async function copyValue(): Promise<void> {
     :side="side"
     @click="copyValue"
   >
-    <icon-lucide-check v-if="copied" class="size-3" aria-hidden="true" />
-    <slot v-else name="icon"><icon-lucide-copy class="size-3" aria-hidden="true" /></slot>
+    <span class="um-copy-morph size-3" :data-copied="copied || undefined" aria-hidden="true">
+      <span class="um-copy-clip inline-flex items-center justify-center">
+        <slot name="icon"><icon-ph-copy class="size-3" /></slot>
+      </span>
+      <icon-ph-check-bold class="um-copy-check size-3 text-success" />
+    </span>
   </IconButton>
   <AppButton v-else :size="size" :color="color" :variant="variant" @click="copyValue">
     <template #leading>
-      <icon-lucide-check v-if="copied" aria-hidden="true" />
-      <slot v-else name="icon"><icon-lucide-copy aria-hidden="true" /></slot>
+      <span class="um-copy-morph size-3.5" :data-copied="copied || undefined" aria-hidden="true">
+        <span class="um-copy-clip inline-flex items-center justify-center">
+          <slot name="icon"><icon-ph-copy class="size-3.5" /></slot>
+        </span>
+        <icon-ph-check-bold class="um-copy-check size-3.5 text-success" />
+      </span>
     </template>
     {{ copied ? copiedLabel : label }}
   </AppButton>

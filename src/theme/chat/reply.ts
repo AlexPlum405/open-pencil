@@ -1,37 +1,39 @@
 import { motionStyles } from '../motion/styles'
 
-/** A reply's own details: the tokens it used, and its text's corner. */
+/** Editorial full-width assistant reply stream (OpenCode / ZCode style) with sleek hover utilities. */
 export default {
   slots: {
-    /** A reply's text fits it, as a request does, leaving room beside it for the copy button. */
-    bubble:
-      'group/response relative w-fit max-w-[calc(100%-1.75rem)] rounded-xl rounded-ss-md bg-hover px-3 py-2 text-xs leading-relaxed text-surface',
-    // Under the reply when the setting shows usage always.
-    usage: 'inline-flex items-center gap-2 px-2 text-2xs text-muted',
-    // With usage shown on hover, the usage over the last line's end, shown when the text is
-    // hovered or focused. It fades out the end of a full last line beneath it, toward the line's
-    // end in either direction; a narrow chat fades over less of the line.
+    /** Full-width bubble-less document stream with generous rhythm and bottom room for utilities. */
+    bubble: 'group/response relative w-full text-xs leading-5.5 text-surface',
+    // Compact single-line token pill aligned to the trailing edge of the action row.
+    usage:
+      'ms-auto inline-flex min-w-0 max-w-full items-center rounded-md border border-(--panel-pill-border) bg-(--panel-pill-bg) px-1.5 py-0.5 font-mono text-4xs text-muted/90 tabular-nums',
+    // With usage shown on hover, the usage sits cleanly along the bottom-end edge on hover/focus.
     corner: [
-      'absolute inset-e-1 bottom-1 flex h-6 max-w-[calc(100%-0.5rem)] items-center text-2xs whitespace-nowrap text-muted opacity-0 [--fade:2rem] group-focus-within/response:opacity-100 group-hover/response:opacity-100 @max-[16rem]/reply:[--fade:0.75rem]',
+      'chat-reveal-on-touch absolute inset-e-0 bottom-0 flex h-6 max-w-full',
+      'items-center text-2xs whitespace-nowrap text-muted opacity-0 [--fade:1.75rem]',
+      'group-focus-within/response:opacity-100 group-hover/response:opacity-100',
+      '@max-[16rem]/reply:[--fade:0.75rem]',
       motionStyles.reveal
     ],
-    // One line of whole parts: a part that does not fit wraps onto a line nobody sees, and the
-    // empty item before them lets even the first one go.
     parts: 'flex h-6 min-w-0 flex-1 flex-wrap justify-end overflow-hidden',
     part: 'flex h-6 items-center px-1',
-    // Beside the bubble's end, shown when the text is hovered or focused.
+    // Inline copy button in the reply's bottom action bar, never overlapping response text.
     copy: [
-      'absolute -inset-e-7 bottom-0 text-muted opacity-0 group-focus-within/response:opacity-100 group-hover/response:opacity-100',
-      motionStyles.reveal
+      'chat-reveal-on-touch text-muted/80 opacity-65 transition-opacity duration-150',
+      'hover:text-surface hover:opacity-100 group-focus-within/reply:opacity-100',
+      'group-hover/reply:opacity-100 motion-reduce:transition-none'
     ]
   },
   variants: {
-    // The first part shown carries the fade; the line shows again where a dropped part was.
     lead: {
       true: {
-        part: 'bg-[linear-gradient(to_right,transparent,var(--color-hover)_var(--fade))] ps-(--fade) rtl:bg-[linear-gradient(to_left,transparent,var(--color-hover)_var(--fade))]'
+        part: [
+          'bg-[linear-gradient(to_right,transparent,var(--color-panel)_var(--fade))] ps-(--fade)',
+          'rtl:bg-[linear-gradient(to_left,transparent,var(--color-panel)_var(--fade))]'
+        ]
       },
-      false: { part: 'bg-hover' }
+      false: { part: 'bg-panel' }
     }
   }
 } as const

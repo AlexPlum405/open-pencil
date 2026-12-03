@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { useDesignProfiles } from './input/useDesignProfiles'
@@ -14,6 +15,9 @@ const selectUI = { content: ui.content(), item: ui.item() }
 
 const { profiles, selectedProfileId, profileOf, manageModels: openModels } = useDesignProfiles()
 const groups = computed(() => [{ label: ai.value.modelRoleDesign, options: profiles.value }])
+const selectedProfile = computed(() =>
+  selectedProfileId.value ? profileOf(selectedProfileId.value) : undefined
+)
 
 function manageModels(close: () => void): void {
   close()
@@ -31,19 +35,30 @@ function manageModels(close: () => void): void {
   >
     <template #trigger>
       <button type="button" :class="ui.trigger({ class: 'flex items-center' })">
-        <icon-lucide-bot :class="ui.triggerIcon()" />
+        <ProviderLogo
+          :provider="selectedProfile?.providerID ?? ''"
+          :model="selectedProfile?.modelName ?? ''"
+          :class="ui.triggerIcon()"
+        />
         <span :class="ui.triggerValue()"><slot name="value" /></span>
-        <icon-lucide-chevron-down :class="ui.triggerChevron()" aria-hidden="true" />
+        <icon-ph-caret-down :class="ui.triggerChevron()" aria-hidden="true" />
       </button>
     </template>
     <template #option="{ option }">
-      <span :class="ui.text()">
-        <span :class="ui.name()">{{ option.label }}</span>
-        <span :class="ui.metadata()">{{ profileOf(option.value)?.metadata }}</span>
+      <span class="flex min-w-0 items-center gap-2">
+        <ProviderLogo
+          :provider="profileOf(option.value)?.providerID ?? ''"
+          :model="profileOf(option.value)?.modelName ?? option.label"
+          class="size-3.5 shrink-0 text-muted"
+        />
+        <span :class="ui.text()">
+          <span :class="ui.name()">{{ option.label }}</span>
+          <span :class="ui.metadata()">{{ profileOf(option.value)?.metadata }}</span>
+        </span>
       </span>
     </template>
     <template #option-end="{ option }">
-      <icon-lucide-eye
+      <icon-ph-eye
         v-if="profileOf(option.value)?.takesImages"
         :class="ui.capability()"
         :aria-label="ai.modelCapabilityVision"
@@ -51,7 +66,7 @@ function manageModels(close: () => void): void {
     </template>
     <template #footer="{ close }">
       <button type="button" :class="ui.footer()" @click="manageModels(close)">
-        <span :class="ui.footerIcon()"><icon-lucide-settings class="size-3" /></span>
+        <span :class="ui.footerIcon()"><icon-ph-gear class="size-3" /></span>
         {{ ai.manageModelsAndRoles }}
       </button>
     </template>

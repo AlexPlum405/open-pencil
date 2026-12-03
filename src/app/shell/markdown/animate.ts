@@ -9,6 +9,21 @@ export const STREAMING_WORD_CLASS = 'markdown-word'
 const WHOLE_TEXT_TAGS: ReadonlySet<string> = new Set(['pre', 'code'])
 
 const WORDS = /(\s+)/
+const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+
+type WordSegmenter = { segment: (input: string) => Iterable<{ segment: string }> }
+
+let cjkSegmenter: WordSegmenter | null | undefined
+
+function getCJKSegmenter(): WordSegmenter | null {
+  if (cjkSegmenter !== undefined) return cjkSegmenter
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    cjkSegmenter = new Intl.Segmenter('zh', { granularity: 'word' })
+  } else {
+    cjkSegmenter = null
+  }
+  return cjkSegmenter
+}
 
 /** Each element `animateWords` rebuilt, to the element as parsed. */
 const parsedElements = new WeakMap<ElementNode, ElementNode>()
@@ -17,7 +32,20 @@ function wordNodes(text: string): Node[] {
   const nodes: Node[] = []
   for (const part of text.split(WORDS)) {
     if (!part) continue
-    nodes.push(/^\s+$/.test(part) ? part : ['span', { class: STREAMING_WORD_CLASS }, part])
+    if (/^\s+$/.test(part)) {
+      nodes.push(part)
+      continue
+    }
+    if (CJK_SCRIPT.test(part)) {
+      const segmenter = getCJKSegmenter()
+      if (segmenter) {
+        for (const { segment } of segmenter.segment(part)) {
+          if (segment) nodes.push(['span', { class: STREAMING_WORD_CLASS }, segment])
+        }
+        continue
+      }
+    }
+    nodes.push(['span', { class: STREAMING_WORD_CLASS }, part])
   }
   return nodes
 }

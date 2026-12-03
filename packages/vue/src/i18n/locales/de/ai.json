@@ -503,5 +503,20 @@
   "replyTokens": "{input} ein · {output} aus",
   "replyCachedTokens": "{cached} im Cache",
   "skillErrorNoDescription": "Das Frontmatter der SKILL.md hat keine Beschreibung.",
-  "skillErrorNoName": "Das Frontmatter der SKILL.md hat keinen Namen."
+  "skillErrorNoName": "Das Frontmatter der SKILL.md hat keinen Namen.",
+  "chatWorking": "Arbeitet…",
+  "thinkingElapsed": "Denkt nach · {seconds} s",
+  "historyToday": "Heute",
+  "historyYesterday": "Gestern",
+  "historyEarlier": "Älter",
+  "starterHeading": "Beispiele zum Start",
+  "starterDesignLayout": "Erstelle einen klaren Hero-Bereich für eine Landingpage",
+  "starterDesignAudit": "Prüfe Abstände und visuelle Hierarchie",
+  "starterDesignComponents": "Erstelle eine wiederverwendbare Kartenkomponente",
+  "starterBoardBrainstorm": "Ordne Ideen in Notiz-Cluster",
+  "starterBoardFlow": "Skizziere einen Onboarding-Ablauf",
+  "starterBoardSummary": "Fasse dieses Board in Aufgaben zusammen",
+  "starterSlidesOutline": "Entwirf eine klare Titel- und Agendafolie",
+  "starterSlidesPolish": "Verbessere Typografie und visuelle Balance",
+  "starterSlidesSummary": "Füge eine Abschlussfolie mit Kernpunkten hinzu"
 }

@@ -25,7 +25,8 @@ import {
   estimateTileCost,
   recordTilePictures,
   renderTile,
-  tileJobResult
+  tileJobResult,
+  type TileRegion
 } from './render'
 import {
   emptyTileSchedulerMetrics,
@@ -239,6 +240,7 @@ export class TiledSceneController {
       renderer.viewportHeight * renderer.dpr
     )
     this.tileCache.setBudget(this.tileCacheBudget(this.viewportBytes, this.memory))
+    const frameRegions = new Map<string, TileRegion>()
     const { planOptions, background } = this.planFrame(
       renderer,
       renderer.pageId,
@@ -246,12 +248,13 @@ export class TiledSceneController {
       renderLevel,
       viewport,
       contentGeneration,
-      navigationGeneration
+      navigationGeneration,
+      frameRegions
     )
     const plan = planTiles(this.tileCache, planOptions)
     this.scheduler.enqueue(plan.jobs)
     const metrics = this.scheduler.runFrame(
-      (job, remainingMs) => this.executeJob(renderer, graph, index, job, remainingMs),
+      (job, remainingMs) => this.executeJob(renderer, graph, index, job, remainingMs, frameRegions),
       this.navigationActive ? NAVIGATION_TILE_BUDGET_MS : TILE_FRAME_BUDGET_MS,
       this.firstJobLimit()
     )
@@ -412,7 +415,8 @@ export class TiledSceneController {
     level: number,
     viewport: TileWorldBounds,
     contentGeneration: number,
-    navigationGeneration: number
+    navigationGeneration: number,
+    regionCache: Map<string, TileRegion>
   ): { planOptions: TilePlanOptions; background: boolean } {
     // Jobs planned at another level draw nothing the viewport shows now; a downsample is cheap
     // and feeds the fallback at any level, so it stays.
@@ -436,7 +440,7 @@ export class TiledSceneController {
       pageId,
       level,
       viewport,
-      overscanTiles: this.backgroundSaturated ? 0 : TILE_OVERSCAN,
+      overscanTiles: this.navigationActive || this.backgroundSaturated ? 0 : TILE_OVERSCAN,
       navigationGeneration,
       contentGeneration,
       estimateCost: (key) =>
@@ -446,7 +450,8 @@ export class TiledSceneController {
           this.pictureCache,
           this.costs,
           key,
-          this.navigationActive
+          this.navigationActive,
+          regionCache
         ),
       globalFallbackAvailable: true
     }
@@ -466,19 +471,28 @@ export class TiledSceneController {
     graph: SceneGraph,
     index: RenderChunkIndex,
     job: TileJob,
-    remainingMs: number
+    remainingMs: number,
+    regionCache: Map<string, TileRegion>
   ) {
     const startedAt = this.now()
     if (
       job.kind !== 'downsample' &&
-      !this.recordPictures(renderer, graph, index, job, remainingMs)
+      !this.recordPictures(renderer, graph, index, job, remainingMs, regionCache)
     ) {
       return { renderMs: this.now() - startedAt, overBudget: false, deferred: true }
     }
     const tile =
       job.kind === 'downsample'
         ? this.downsample(renderer, job)
-        : renderTile(renderer, graph, index, job.key, this.pictureCache, this.surfacePool)
+        : renderTile(
+            renderer,
+            graph,
+            index,
+            job.key,
+            this.pictureCache,
+            this.surfacePool,
+            regionCache
+          )
     if (!tile) return { renderMs: 0, overBudget: job.kind !== 'downsample' }
     if (job.kind !== 'downsample') {
       this.costs.record(job.key, this.now() - startedAt, tile.chunkCount)
@@ -508,7 +522,8 @@ export class TiledSceneController {
     graph: SceneGraph,
     index: RenderChunkIndex,
     job: TileJob,
-    remainingMs: number
+    remainingMs: number,
+    regionCache: Map<string, TileRegion>
   ): boolean {
     this.startRecordingPassForNewFonts(renderer)
     const nodesBefore = this.nodesRecordedThisPass.size
@@ -523,7 +538,8 @@ export class TiledSceneController {
         if (isVisibleJob(job)) {
           this.nodesRecordedThisPass.add(chunk.nodeId)
         }
-      }
+      },
+      regionCache
     )
     if (!complete && this.nodesRecordedThisPass.size > nodesBefore) {
       this.visibleTileProgress++

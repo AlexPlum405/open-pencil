@@ -13,6 +13,7 @@ import {
   type WebFontProviderId
 } from '@open-pencil/core/text'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { SECOND_MS } from '@open-pencil/std/timing'
 
 import { browserWebFontFetch } from '@/app/editor/fonts/browser-fetch'
 import {
@@ -22,8 +23,13 @@ import {
 } from '@/app/editor/fonts/cache'
 import { forgetSystemFaces, listSystemFonts, loadSystemFont } from '@/app/editor/fonts/system'
 import { isTauri } from '@/app/tauri/env'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
+
+/** Upper bound on a desktop web-font transfer; unreachable hosts fail fast on head timeout in WebFontResolver. */
+const WEB_FONT_FETCH_TIMEOUT_MS = 12 * SECOND_MS
+/** Defer full system-font catalog enumeration past initial document open so IPC stays free. */
+const PRELOAD_SYSTEM_FONTS_DELAY_MS = 1_500
 
 if (typeof navigator !== 'undefined') {
   fontManager.setFallbackUserAgent(navigator.userAgent)
@@ -38,6 +44,15 @@ export const fontProviderSettings = useLocalStorage<FontProviderSettings>(
   'op-font-providers',
   DEFAULT_WEB_FONT_PROVIDER_SETTINGS
 )
+export const webFontProviderOrder = useLocalStorage<WebFontProviderId[]>(
+  'op-web-font-provider-order',
+  [...WEB_FONT_PROVIDER_IDS]
+)
+
+fontManager.setWebFontProviderOrder(webFontProviderOrder.value)
+fontManager.onWebFontProviderOrderChange((order) => {
+  webFontProviderOrder.value = order
+})
 
 watch(
   [onlineFontsEnabled, fontProviderSettings],
@@ -62,7 +77,7 @@ function configureTauriFontCache() {
   if (tauriFontCacheConfigured || !isTauri()) return
   tauriFontCacheConfigured = true
   fontManager.setDownloadedFontCache(createTauriDownloadedFontCache())
-  fontManager.setWebFontFetch(tauriFetch)
+  fontManager.setWebFontFetch(createTauriFetch({ timeoutMs: WEB_FONT_FETCH_TIMEOUT_MS }))
   fontManager.setHostFontLoader(loadSystemFont)
 }
 
@@ -90,13 +105,20 @@ async function getTauriFonts(): Promise<HostFontFamily[]> {
   return tauriFontsPromise
 }
 
+let preloadTimer: ReturnType<typeof setTimeout> | null = null
+
 export function preloadFonts(): void {
   configureTauriFontCache()
   watchInstalledFonts()
-  // The installed families are listed ahead for the font picker. The page draws them by name
-  // already; a face registered under a family's name would stand in for all of its faces.
+  // The installed families are listed ahead for the font picker. Defer full-disk enumeration past
+  // initial launch so opening a workspace document does not contend for the desktop IPC pool.
   if (isTauri()) {
-    void getTauriFonts()
+    if (preloadTimer === null && !tauriFontsCache && !tauriFontsPromise) {
+      preloadTimer = setTimeout(() => {
+        preloadTimer = null
+        void getTauriFonts()
+      }, PRELOAD_SYSTEM_FONTS_DELAY_MS)
+    }
     return
   }
   if (onlineFontsEnabled.value) fontManager.preloadWebFontFamilies()

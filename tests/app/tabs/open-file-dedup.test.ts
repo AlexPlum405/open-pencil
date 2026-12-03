@@ -434,4 +434,33 @@ describe('openFileInNewTab deduplication', () => {
     expect(tabCount()).toBe(initialCount + 1)
     expect(figModule.readFigFile).toHaveBeenCalledTimes(2)
   })
+
+  test('keeps an opening tab open when the user clicks another page during initial preparation', async () => {
+    const home = createHomeTab()
+    switchTab(home.id)
+
+    const graph = new SceneGraph()
+    const secondPage = graph.addPage('P01 Components')
+    ;(figModule.readFigFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(graph)
+
+    let clicked = false
+    let switched: Promise<void> | null = null
+    const opening = openFileInNewTab(new File([], 'multi-page.fig'), {
+      path: '/tmp/multi-page.fig'
+    })
+
+    await settleFileOpen(opening, (store) => {
+      if (!clicked && store.graph.getPages().length === 2) {
+        clicked = true
+        switched = store.switchPage(secondPage.id)
+        return
+      }
+      acknowledgePresentation(store)
+    })
+    if (switched) await settleFileOpen(switched)
+
+    expect(clicked).toBe(true)
+    expect(getActiveStore().getSourceIdentity().path).toBe('/tmp/multi-page.fig')
+    expect(getActiveStore().state.currentPageId).toBe(secondPage.id)
+  })
 })

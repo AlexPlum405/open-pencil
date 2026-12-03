@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import type { Editor } from '@open-pencil/core'
 
 import { setupGestureZoom } from '#vue/shared/input/gesture'
+import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import type { DragState } from '#vue/shared/input/types'
 import { setupWheelPanZoom } from '#vue/shared/input/wheel'
 
@@ -16,6 +17,7 @@ export function setupPanZoom(
   onMouseUp: () => void,
   zoomSpeed: () => number = () => 1
 ) {
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
   let activeTouches: Touch[] = []
   let pinchStartDist = 0
   let pinchStartZoom = 0
@@ -58,6 +60,7 @@ export function setupPanZoom(
       const rect = canvas.getBoundingClientRect()
       pinchMidX = (a.clientX + b.clientX) / 2 - rect.left
       pinchMidY = (a.clientY + b.clientY) / 2 - rect.top
+      navigate('zoom', performance.now())
     } else if (activeTouches.length === 1) {
       const t = activeTouches[0]
       const tool = editor.state.activeTool
@@ -89,6 +92,7 @@ export function setupPanZoom(
       const newMidX = (a.clientX + b.clientX) / 2 - rect.left
       const newMidY = (a.clientY + b.clientY) / 2 - rect.top
 
+      navigate('zoom', performance.now())
       editor.setHoveredNode(null)
       const newDist = touchDist(a, b)
       if (pinchStartDist > 0) {
@@ -98,21 +102,20 @@ export function setupPanZoom(
         const panDy = newMidY - pinchMidY
 
         editor.setZoomAroundPoint(newZoom, pinchMidX, pinchMidY)
-        editor.pan(panDx, panDy)
+        if (panDx !== 0 || panDy !== 0) editor.pan(panDx, panDy)
       }
 
       pinchMidX = newMidX
       pinchMidY = newMidY
-      editor.requestRepaint()
     } else if (activeTouches.length === 1) {
       const t = activeTouches[0]
       if (touchAsMouse) {
         onMouseMove(syntheticMouse('mousemove', t))
       } else if (drag.value?.type === 'pan') {
         const d = drag.value
-        editor.state.panX = d.startPanX + (t.clientX - d.startScreenX)
-        editor.state.panY = d.startPanY + (t.clientY - d.startScreenY)
-        editor.requestRepaint()
+        const dx = d.startPanX + (t.clientX - d.startScreenX) - editor.state.panX
+        const dy = d.startPanY + (t.clientY - d.startScreenY) - editor.state.panY
+        if (dx !== 0 || dy !== 0) editor.pan(dx, dy)
       }
     }
   }
@@ -126,6 +129,7 @@ export function setupPanZoom(
         onMouseUp()
         touchAsMouse = false
       } else {
+        if (pinchStartDist > 0) scheduleSettle()
         drag.value = null
       }
       pinchStartDist = 0

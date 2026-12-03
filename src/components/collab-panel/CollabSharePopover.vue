@@ -26,11 +26,21 @@ const connection = computed(() => {
   <AppPopoverRoot v-model:open="collab.popoverOpen">
     <PopoverTrigger as-child>
       <button
+        type="button"
         data-test-id="collab-share-button"
         :data-connection="connection"
         :class="shareButton({ connection })"
       >
-        <icon-lucide-share-2 class="size-3.5" />
+        <span
+          v-if="connection === 'connected'"
+          class="size-1.5 shrink-0 rounded-full bg-success-fill"
+          aria-hidden="true"
+        />
+        <icon-lucide-share
+          class="size-3 shrink-0 transition-colors"
+          :class="connection === 'joining' ? 'text-warning' : 'text-muted group-hover:text-surface'"
+          aria-hidden="true"
+        />
         {{ collab.messages.share }}
       </button>
     </PopoverTrigger>

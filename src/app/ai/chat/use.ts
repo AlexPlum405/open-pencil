@@ -37,6 +37,7 @@ import {
   setRememberCredentials
 } from '@/app/settings/credentials/media'
 import { onBeforeReload } from '@/app/shell/reload'
+import { onTabBeforeClose, onTabDocumentReplaced } from '@/app/tabs'
 
 const chatSession = createChatSessionManager({
   isConfigured,
@@ -63,6 +64,11 @@ const history = createConversationHistory({
 })
 
 registerAIChatEffects(chatSession.markTransportDirty)
+
+onTabDocumentReplaced((store) => {
+  history.forgetEditor(store)
+})
+onTabBeforeClose((store) => history.closeEditor(store))
 
 // Stop the reply and save the conversation before the page goes. An announced reload waits for
 // it; `pagehide` cannot, so other reloads save what they can.

@@ -158,4 +158,15 @@ describe('parseAppPreferences', () => {
       align: 'center'
     })
   })
+
+  test('defaults chat animation style to restrained and accepts expressive', () => {
+    expect(DEFAULT_APP_PREFERENCES.chat.animationStyle).toBe('restrained')
+    expect(parseAppPreferences({}).chat.animationStyle).toBe('restrained')
+    expect(
+      parseAppPreferences({ chat: { animationStyle: 'expressive' } }).chat.animationStyle
+    ).toBe('expressive')
+    expect(parseAppPreferences({ chat: { animationStyle: 'bouncy' } }).chat.animationStyle).toBe(
+      'restrained'
+    )
+  })
 })

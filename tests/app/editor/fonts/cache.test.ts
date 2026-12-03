@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { clearDownloadedFontCache, downloadedFontCacheSummary } from '@/app/editor/fonts/cache'
+import {
+  clearDownloadedFontCache,
+  createTauriDownloadedFontCache,
+  downloadedFontCacheSummary
+} from '@/app/editor/fonts/cache'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
@@ -84,5 +88,75 @@ describe('Tauri downloaded font cache helpers', () => {
         }
       }
     ])
+  })
+
+  test('falls back to whole-face cache entry when page characters change', async () => {
+    const files = new Map<string, number[]>()
+    await mockTauriIPC((cmd, args, options) => {
+      if (cmd === 'plugin:fs|write_file') {
+        const headers = (options as { headers?: { path?: string } } | undefined)?.headers
+        const path = decodeURIComponent(headers?.path ?? '')
+        let contents: number[] = []
+        if (args instanceof Uint8Array) contents = [...args]
+        else if (args instanceof ArrayBuffer) contents = [...new Uint8Array(args)]
+        files.set(path, contents)
+        return null
+      }
+      if (cmd === 'plugin:fs|read_file') {
+        const path = (args as { path?: string } | undefined)?.path ?? ''
+        const stored = files.get(path)
+        if (!stored) throw new Error('missing')
+        return stored
+      }
+      return null
+    })
+
+    const cache = createTauriDownloadedFontCache()
+    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer
+    await cache.write('JetBrains Mono', 'Medium', bytes, '')
+
+    const hit = await cache.readFace?.('JetBrains Mono', 'Medium', 'Page 2 组件文本')
+    expect(hit?.whole).toBe(true)
+    expect(hit?.data.byteLength).toBe(8)
+  })
+
+  test('reuses legacy character-hashed whole font entries and deduplicates writes by sha256', async () => {
+    const files = new Map<string, number[]>()
+    const writtenFontFiles: string[] = []
+    await mockTauriIPC((cmd, args, options) => {
+      if (cmd === 'plugin:fs|write_file') {
+        const headers = (options as { headers?: { path?: string } } | undefined)?.headers
+        const path = decodeURIComponent(headers?.path ?? '')
+        let contents: number[] = []
+        if (args instanceof Uint8Array) contents = [...args]
+        else if (args instanceof ArrayBuffer) contents = [...new Uint8Array(args)]
+        files.set(path, contents)
+        if (path.endsWith('.ttf')) writtenFontFiles.push(path)
+        return null
+      }
+      if (cmd === 'plugin:fs|read_file') {
+        const path = (args as { path?: string } | undefined)?.path ?? ''
+        const stored = files.get(path)
+        if (!stored) throw new Error('missing')
+        return stored
+      }
+      return null
+    })
+
+    const cache = createTauriDownloadedFontCache()
+    const bigFont = new Uint8Array(64 * 1024)
+    bigFont.fill(7)
+    // Simulate a legacy character-hashed write of a full 64 KiB variable font.
+    await cache.write('JetBrains Mono', 'Medium', bigFont.buffer, 'OldPageChars')
+    expect(writtenFontFiles).toHaveLength(1)
+
+    // Reading for a completely different page hits the legacy whole-face entry without network.
+    const hit = await cache.readFace?.('JetBrains Mono', 'Medium', 'BrandNewPage')
+    expect(hit?.whole).toBe(true)
+    expect(hit?.data.byteLength).toBe(64 * 1024)
+
+    // Writing the identical variable font bytes for Bold reuses the same content-addressed file.
+    await cache.write('JetBrains Mono', 'Bold', bigFont.buffer, '')
+    expect(writtenFontFiles).toHaveLength(1)
   })
 })

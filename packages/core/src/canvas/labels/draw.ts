@@ -4,6 +4,7 @@ import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { shownStatusState } from '@open-pencil/scene-graph/statuses'
 
+import { navigating } from '#core/canvas/renderer/navigation'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { SECTION_TITLE_RADIUS } from '#core/constants'
 
@@ -19,6 +20,14 @@ import {
 } from './status'
 import { frameTitleColor, sectionLabelColors } from './style'
 import { frameLabelPlacement, labelScreenMatrix, labelTransform } from './transform'
+
+/** Quantization step (CSS px) for label widths during active navigation to reuse ellipsis paragraphs. */
+const NAVIGATION_LABEL_WIDTH_STEP_PX = 4
+
+function labelScreenWidth(r: SkiaRenderer, width: number): number {
+  if (!navigating(r.navigationPhase) || width <= NAVIGATION_LABEL_WIDTH_STEP_PX) return width
+  return Math.floor(width / NAVIGATION_LABEL_WIDTH_STEP_PX) * NAVIGATION_LABEL_WIDTH_STEP_PX
+}
 
 export function drawSectionTitles(
   r: SkiaRenderer,
@@ -53,7 +62,7 @@ function drawSectionTitle(
 ): void {
   const status = shownStatusState(graph, node)
   // A title leaves room for its status, so zooming out cuts the title short, not the status.
-  const titleWidth = node.width * r.zoom - (status ? SECTION_STATUS_ROOM : 0)
+  const titleWidth = labelScreenWidth(r, node.width * r.zoom - (status ? SECTION_STATUS_ROOM : 0))
   const initialLayout = labelLayout('section', titleWidth, nested)
   if (!initialLayout) return
   const { background, foreground, border, hover } = sectionLabelColors(r, graph, node)
@@ -145,7 +154,7 @@ export function drawComponentLabels(
   for (const { node, inside } of components) {
     const transform = labelTransform(node, graph, overlays?.rotationPreview)
     const room = shownStatusState(graph, node) ? TITLE_STATUS_ROOM : 0
-    const layout = labelLayout('component', node.width * r.zoom - room, inside)
+    const layout = labelLayout('component', labelScreenWidth(r, node.width * r.zoom - room), inside)
     if (!layout?.icon) continue
     const iconS = layout.icon.width
 
@@ -239,7 +248,7 @@ export function drawFrameTitles(
     if (node.id === overlays?.renamingLabelId) continue
     const transform = frameLabelPlacement(node, graph, overlays?.rotationPreview)
     const room = shownStatusState(graph, node) ? TITLE_STATUS_ROOM : 0
-    const layout = labelLayout('frame', transform.width * r.zoom - room)
+    const layout = labelLayout('frame', labelScreenWidth(r, transform.width * r.zoom - room))
     if (!layout) continue
     const highlighted = selectedIds.has(node.id) || overlays?.hoveredNodeId === node.id
     canvas.save()

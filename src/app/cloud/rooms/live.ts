@@ -41,6 +41,11 @@ export const cloudRoomsAtStorageLimit = shallowRef<ReadonlySet<EditorStore>>(new
 /** Tabs the relay turned away for good, for the status beside the name; they do not rejoin on their own. */
 export const cloudRoomsRefused = shallowRef<ReadonlySet<EditorStore>>(new Set())
 const starting = new WeakSet<EditorStore>()
+/**
+ * Tabs that cleared their own dirty state while not acting as the room's saver; if the relay
+ * later refuses the tab, only tabs with real edits need to flush a save on their own.
+ */
+const roomSuppressedEdits = new WeakSet<EditorStore>()
 
 function setPermission(store: EditorStore, permission: 'edit' | 'view' | null) {
   const next = new Map(cloudRoomPermissions.value)
@@ -133,6 +138,7 @@ function followSaver(
     if (meta?.syncStatus !== 'synced' || !clean() || !isEqual(counts, session.saves.counts()))
       return
     session.saves.markSaved(counts)
+    roomSuppressedEdits.delete(store)
   }
 
   async function settleConflict(id: string) {
@@ -149,7 +155,10 @@ function followSaver(
   watch(
     () => store.hasUnsavedChanges(),
     (dirty) => {
-      if (dirty && saving === false) store.markDocumentSaved()
+      if (dirty && saving === false) {
+        roomSuppressedEdits.add(store)
+        store.markDocumentSaved()
+      }
       const id = documentId()
       if (!dirty && id) void markUploaded(id)
     }
@@ -341,6 +350,10 @@ export function leaveRefusedRoom(
   store: EditorStore,
   room: { permission: 'edit' | 'view'; canSave: boolean }
 ): void {
+  const hasRoomUnsaved = roomForStore(store)?.saves.unsaved() ?? false
+  const hadSuppressedEdits = roomSuppressedEdits.delete(store)
+  const hasLocalUnsaved =
+    typeof store.hasUnsavedChanges === 'function' ? store.hasUnsavedChanges() : false
   setRefused(store, true)
   leaveCloudRoom(store)
   if (room.permission === 'view') {
@@ -349,7 +362,9 @@ export function leaveRefusedRoom(
   }
   if (!room.canSave || !store.getStorageBinding()) return
   store.state.autosaveEnabled = true
-  void store.saveFigFile().catch(() => undefined)
+  if (hasLocalUnsaved || hadSuppressedEdits || hasRoomUnsaved) {
+    void store.saveFigFile().catch(() => undefined)
+  }
 }
 
 /**
@@ -462,6 +477,7 @@ export function leaveCloudRoom(store: EditorStore): void {
   live?.room.stop()
   liveRooms.delete(store)
   joinedAs.delete(store)
+  roomSuppressedEdits.delete(store)
   const session = roomForStore(store)
   if (session) leaveRoom(session)
 }

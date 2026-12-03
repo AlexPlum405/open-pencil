@@ -95,6 +95,46 @@ function loadHighlighting(): Promise<MarkdownHighlighting | null> {
 /** Parses one renderer's Markdown; calls finish in order, so a slow parse never lands last. */
 export type MarkdownParser = ReturnType<typeof createSerializedMarkdownParser>
 
+/** Plain and highlighted parsers sharing plugins so streaming code fences skip Shiki until closed. */
+export interface StreamingMarkdownParsers {
+  plain: MarkdownParser
+  highlighted: MarkdownParser
+}
+
+/**
+ * Creates paired plain + highlighted parsers for a renderer. Streaming mode can use `plain` while
+ * a fenced code block is still open, then highlight closed blocks once with `highlighted`.
+ */
+export async function createStreamingMarkdownParsers(
+  highlightCode: boolean,
+  load: () => Promise<MarkdownHighlighting | null> = loadHighlighting,
+  own: readonly ComarkPlugin[] = []
+): Promise<StreamingMarkdownParsers> {
+  const used = [...own, ...plugins]
+  const plain = createSerializedMarkdownParser({
+    registerDefaultPlugins: false,
+    autoClose,
+    plugins: used
+  })
+  const highlight = highlightCode ? await load() : null
+  if (!highlight) return { plain, highlighted: plain }
+  const highlightedRaw = createSerializedMarkdownParser({
+    registerDefaultPlugins: false,
+    autoClose,
+    plugins: [...used, highlight.plugin]
+  })
+  const highlighted: MarkdownParser = async (markdown, options) => {
+    try {
+      return await highlightedRaw(markdown, options)
+    } catch (error) {
+      console.warn('[markdown] Code highlighting failed', error)
+      highlight.reset()
+      return plain(markdown, options)
+    }
+  }
+  return { plain, highlighted }
+}
+
 /**
  * The parser for one renderer. A highlighting parse that fails, as when one of Shiki's grammars
  * cannot load, resets the highlighter, so the next reply with code tries again, and this one
@@ -107,26 +147,6 @@ export async function createMarkdownParser(
   load: () => Promise<MarkdownHighlighting | null> = loadHighlighting,
   own: readonly ComarkPlugin[] = []
 ): Promise<MarkdownParser> {
-  const used = [...own, ...plugins]
-  const plain = createSerializedMarkdownParser({
-    registerDefaultPlugins: false,
-    autoClose,
-    plugins: used
-  })
-  const highlight = highlightCode ? await load() : null
-  if (!highlight) return plain
-  const highlighted = createSerializedMarkdownParser({
-    registerDefaultPlugins: false,
-    autoClose,
-    plugins: [...used, highlight.plugin]
-  })
-  return async (markdown, options) => {
-    try {
-      return await highlighted(markdown, options)
-    } catch (error) {
-      console.warn('[markdown] Code highlighting failed', error)
-      highlight.reset()
-      return plain(markdown, options)
-    }
-  }
+  const { highlighted } = await createStreamingMarkdownParsers(highlightCode, load, own)
+  return highlighted
 }

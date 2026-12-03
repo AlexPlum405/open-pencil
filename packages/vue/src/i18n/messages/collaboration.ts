@@ -81,5 +81,9 @@ export const collaborationMessageDefaults = {
   voiceUnavailableDescription:
     'Another app may be using it. Choose another microphone or close that app, then try again.',
   voiceUnsupportedTitle: 'Voice calls aren’t available here',
-  voiceUnsupportedDescription: 'This browser can’t use a microphone.'
+  voiceUnsupportedDescription: 'This browser can’t use a microphone.',
+  uploadAvatar: 'Upload avatar',
+  changeAvatar: 'Change avatar',
+  removeAvatar: 'Remove',
+  avatarUploadFailed: 'Could not read that image. Please try another file.'
 } as const

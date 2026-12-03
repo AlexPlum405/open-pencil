@@ -19,12 +19,16 @@ const target = computed(() => {
 
 <template>
   <button
+    type="button"
     data-test-id="cloud-share-button"
     :class="shareButton({ connection: 'idle' })"
     :disabled="!target"
     @click="cloudShareOpen = true"
   >
-    <icon-lucide-share-2 class="size-3.5" />
+    <icon-lucide-share
+      class="size-3 shrink-0 text-muted transition-colors group-hover:text-surface"
+      aria-hidden="true"
+    />
     {{ collaboration.share }}
   </button>
 </template>

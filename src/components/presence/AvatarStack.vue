@@ -38,6 +38,7 @@ const hidden = computed(() => people.length - shown.value.length)
         <PersonAvatar
           :name="person.name || common.you"
           :color="person.color"
+          :image="person.avatar"
           :agent-count="person.agents.length"
           :voice="person.voice"
           :size="size"

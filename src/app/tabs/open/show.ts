@@ -114,17 +114,27 @@ export async function showImportedGraph(
   load?.update({ phase: 'populating-page', detail: store.graph.getNode(pageId)?.name ?? null })
   // The view is placed before the first frame counts as shown, so the loader gives way to the
   // page drawn where it opens rather than one that then moves and fills in.
-  await store.switchPage(pageId, {
-    preparation: load,
-    beforePresentation: async () => {
-      if (remembered) {
-        await nextShownFrame({ signal: load?.signal })
-        store.centerOn(remembered.center.x, remembered.center.y, remembered.zoom)
-      } else {
-        await store.fitCurrentPageToViewport(load?.signal)
+  try {
+    await store.switchPage(pageId, {
+      preparation: load,
+      beforePresentation: async () => {
+        if (remembered) {
+          await nextShownFrame({ signal: load?.signal })
+          store.centerOn(remembered.center.x, remembered.center.y, remembered.zoom)
+        } else {
+          await store.fitCurrentPageToViewport(load?.signal)
+        }
       }
+    })
+  } catch (error) {
+    // Once the graph is mounted and bound to this tab, clicking another page supersedes only the
+    // initial page preparation; keep the document open and let the user's chosen page switch run.
+    if (load?.signal.aborted && load.cancelReason === 'superseded') {
+      void documentShown.trigger(store)
+      return
     }
-  })
+    throw error
+  }
   load?.signal.throwIfAborted()
   void documentShown.trigger(store)
 }

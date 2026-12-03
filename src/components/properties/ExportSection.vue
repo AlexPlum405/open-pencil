@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tryOnScopeDispose, useObjectUrl } from '@vueuse/core'
+import { refAutoReset, tryOnScopeDispose, useObjectUrl } from '@vueuse/core'
 import { computed, onActivated, onDeactivated, ref, shallowRef, watch } from 'vue'
 
 import { useExport } from '@open-pencil/vue/document/export'
@@ -11,6 +11,7 @@ import ExportScaleInput from '@/components/properties/ExportScaleInput.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -38,6 +39,7 @@ const previewBlob = shallowRef<Blob | null>(null)
 const previewURL = useObjectUrl(previewBlob)
 const showPreview = ref(false)
 const exporting = ref(false)
+const exportDone = refAutoReset(false, 1300)
 const retainedActivity = useRetainedActivity()
 let previewVersion = 0
 
@@ -74,6 +76,7 @@ async function doExport() {
     }
     // A single file downloads directly; multiple files bundle into one zip.
     await editorStore.exportTargets(requests)
+    exportDone.value = true
   } finally {
     exporting.value = false
   }
@@ -124,7 +127,7 @@ watch(previewKey, updatePreview, { flush: 'post' })
   <PanelSection :label="panels.export" :empty="activeSettings.length === 0">
     <template #actions>
       <IconButton :label="panels.addExport" @click="addSetting">
-        <icon-lucide-plus class="size-3.5" />
+        <icon-ph-plus class="size-3.5" />
       </IconButton>
     </template>
     <p v-if="mixed" class="text-2xs text-muted">
@@ -161,22 +164,33 @@ watch(previewKey, updatePreview, { flush: 'post' })
           :class="[removeClass, 'shrink-0']"
           @click="removeSetting(index)"
         >
-          <icon-lucide-minus class="size-3.5" />
+          <icon-ph-minus class="size-3.5" />
         </IconButton>
       </template>
     </PanelItemRow>
 
-    <AppButton
-      v-if="activeSettings.length > 0"
-      color="primary"
-      variant="solid"
-      data-test-id="export-button"
-      class="mt-1.5 w-full"
-      :disabled="exporting"
-      @click="doExport"
-    >
-      <span class="truncate">{{ panels.export }} {{ activeName }}</span>
-    </AppButton>
+    <div v-if="activeSettings.length > 0" class="mt-1.5 flex justify-center">
+      <AppButton
+        color="primary"
+        variant="solid"
+        data-test-id="export-button"
+        :data-export-state="exporting ? 'loading' : exportDone ? 'done' : 'idle'"
+        class="h-7 overflow-hidden transition-[width,background-color,border-color,transform] duration-300 active:scale-[0.97]"
+        :class="
+          exporting
+            ? 'w-9 rounded-full px-0'
+            : exportDone
+              ? 'w-9 rounded-full bg-success px-0 text-white hover:bg-success'
+              : 'w-full'
+        "
+        :disabled="exporting"
+        @click="doExport"
+      >
+        <AppLoader v-if="exporting" variant="tide-ring" size="sm" />
+        <icon-ph-check-bold v-else-if="exportDone" class="size-3.5 um-status-pop" />
+        <span v-else class="truncate">{{ panels.export }} {{ activeName }}</span>
+      </AppButton>
+    </div>
 
     <AppCollapsible
       v-if="activeSettings.length > 0"

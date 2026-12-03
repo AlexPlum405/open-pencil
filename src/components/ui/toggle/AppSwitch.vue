@@ -31,6 +31,7 @@ const styles = computed(() => tv(theme)({ size, state }))
     :data-mixed="state === 'mixed' || undefined"
     :class="styles.root({ class: ui?.root })"
   >
+    <span class="um-ink-switch-fill" aria-hidden="true" />
     <SwitchThumb :class="styles.thumb({ class: ui?.thumb })" />
   </SwitchRoot>
 </template>

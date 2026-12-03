@@ -33,8 +33,11 @@ use menu::{
     install_app_menu, native_menu_checked, set_native_menu_checked, set_native_menu_disabled,
     set_native_menu_features, NativeMenuInputs, NativeMenuState,
 };
-use network::http::{cancel_http_request, proxy_http_request, ProxyHttpRequests};
-use std::sync::Mutex;
+use network::http::{
+    cancel_http_request, proxy_http_request, set_network_proxy, test_network_proxy,
+    NetworkProxyState, ProxyHttpRequests,
+};
+use std::sync::{Arc, Mutex};
 #[cfg(target_os = "macos")]
 use system::window::show_main_window;
 use tauri::{Emitter, Manager};
@@ -131,6 +134,7 @@ pub fn run() {
         .manage(capabilities)
         .manage(launch::PendingOpen::default())
         .manage(ProxyHttpRequests::default())
+        .manage(Arc::new(NetworkProxyState::default()))
         .manage(network::oauth::ChatGPTOAuthLoopback::default())
         .manage(launch::PendingRooms::default())
         .manage(NativeMenuState(Mutex::new(NativeMenuInputs::default())))
@@ -195,6 +199,8 @@ pub fn run() {
             icons::sf_symbols_render,
             proxy_http_request,
             cancel_http_request,
+            set_network_proxy,
+            test_network_proxy,
             files::recent::missing_recent_files,
             files::recent::set_recent_files,
             set_native_menu_features,

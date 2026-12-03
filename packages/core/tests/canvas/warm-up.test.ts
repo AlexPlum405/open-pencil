@@ -7,7 +7,7 @@ import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { GLASS_GEOMETRY_MAP } from '#core/canvas/glass/shader'
-import { warmUpEffectPrograms } from '#core/canvas/warm-up'
+import { warmUpBlurShadowPrograms, warmUpEffectPrograms } from '#core/canvas/warm-up'
 
 const ck = await getCanvasKit()
 const renderers: SkiaRenderer[] = []
@@ -145,5 +145,57 @@ describe('effect program warm-up', () => {
     // A failed page stays failed, even once the document changes.
     warmUpEffectPrograms(renderer, graph, 'scene', 1)
     expect(made.count).toBe(1)
+  })
+})
+
+const dropShadow: Effect = {
+  type: 'DROP_SHADOW',
+  color: { r: 0, g: 0, b: 0, a: 0.25 },
+  offset: { x: 0, y: 4 },
+  radius: 12,
+  spread: 0,
+  visible: true
+}
+
+describe('blur and shadow program warm-up', () => {
+  test('warms incrementally once a page with shadows settles, and skips pages without them', () => {
+    const empty = pageWith([])
+    const hidden = pageWith([{ ...dropShadow, visible: false }])
+    const { renderer, made } = settledRenderer(empty.pageId)
+
+    warmUpBlurShadowPrograms(renderer, empty.graph, 'scene', 0)
+    renderer.pageId = hidden.pageId
+    warmUpBlurShadowPrograms(renderer, hidden.graph, 'scene', 0)
+    expect(made.count).toBe(0)
+    expect(renderer.blurProgramsWarm).toBe(false)
+    expect(renderer.blurWarmUpPending).toBe(false)
+
+    const shadowed = pageWith([dropShadow])
+    renderer.pageId = shadowed.pageId
+    renderer.navigationPhase = 'zoom'
+    warmUpBlurShadowPrograms(renderer, shadowed.graph, 'scene', 0)
+    expect(made.count).toBe(0)
+    expect(renderer.blurWarmUpPending).toBe(false)
+
+    renderer.navigationPhase = 'idle'
+    warmUpBlurShadowPrograms(renderer, shadowed.graph, 'scene', 0)
+    expect(made.count).toBe(1)
+    expect(renderer.blurWarmUpPending).toBe(true)
+
+    let guard = 0
+    while (renderer.blurWarmUpPending && guard++ < 20) {
+      warmUpBlurShadowPrograms(renderer, shadowed.graph, 'scene', 0)
+    }
+    expect(renderer.blurWarmUpPending).toBe(false)
+    expect(renderer.blurProgramsWarm).toBe(true)
+    const afterMask = made.count
+    warmUpBlurShadowPrograms(renderer, shadowed.graph, 'scene', 0)
+    expect(made.count).toBe(afterMask)
+
+    const blurred = pageWith([{ ...progressive, progressive: undefined }])
+    renderer.pageId = blurred.pageId
+    warmUpBlurShadowPrograms(renderer, blurred.graph, 'scene', 0)
+    expect(made.count).toBe(afterMask + 1)
+    expect(renderer.blurWarmUpPending).toBe(true)
   })
 })

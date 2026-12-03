@@ -4,6 +4,7 @@ import { resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import {
   appPreferences,
   type ChangePreviewSize,
+  type ChatAnimationStyle,
   type ReasoningDisplay,
   type TokenUsageDisplay
 } from '@/app/settings/preferences/store'
@@ -54,6 +55,16 @@ export const tokenUsageDisplay = computed({
     appPreferences.value = {
       ...appPreferences.value,
       chat: { ...appPreferences.value.chat, tokenUsage }
+    }
+  }
+})
+
+export const chatAnimationStyle = computed({
+  get: () => appPreferences.value.chat.animationStyle,
+  set: (animationStyle: ChatAnimationStyle) => {
+    appPreferences.value = {
+      ...appPreferences.value,
+      chat: { ...appPreferences.value.chat, animationStyle }
     }
   }
 })

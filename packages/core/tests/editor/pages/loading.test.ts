@@ -337,3 +337,41 @@ test('a page shown before the editor had a canvas is laid out once its first can
   renderer.destroy()
   editor.dispose()
 })
+
+test('switching between prepared pages keeps renderer pictures warm when fonts do not change', async () => {
+  const editor = createEditor({ loadFont: async () => null })
+  const firstId = editor.state.currentPageId
+  const second = editor.graph.addPage('P01 Components')
+  editor.graph.createNode('RECTANGLE', firstId, { width: 80, height: 40 })
+  editor.graph.createNode('RECTANGLE', second.id, { width: 120, height: 60 })
+
+  const ck = await getCanvasKit()
+  const surface = expectDefined(ck.MakeSurface(64, 64), 'canvas surface')
+  const renderer = new SkiaRenderer(ck, surface)
+  editor.setCanvasKit(ck, renderer)
+
+  let invalidations = 0
+  const originalInvalidate = renderer.invalidateAllPictures.bind(renderer)
+  renderer.invalidateAllPictures = () => {
+    invalidations++
+    originalInvalidate()
+  }
+
+  await editor.switchPage(firstId)
+  await editor.switchPage(second.id)
+  expect(invalidations).toBe(0)
+  expect(editor.isPagePrepared(firstId)).toBe(true)
+  expect(editor.isPagePrepared(second.id)).toBe(true)
+
+  const phases: string[] = []
+  await editor.switchPage(firstId, { onProgress: (p) => phases.push(p.phase) })
+  expect(phases).toEqual([])
+  expect(invalidations).toBe(0)
+
+  editor.graph.createNode('RECTANGLE', firstId, { width: 20, height: 20 })
+  expect(editor.isPagePrepared(firstId)).toBe(false)
+
+  editor.removeCanvasRenderer(renderer)
+  renderer.destroy()
+  editor.dispose()
+})

@@ -24,6 +24,7 @@ import { toolCallState } from '@/components/chat/tool/state'
 import { loadCodeViewer } from '@/components/code-editor/lazy'
 import CodeViewer from '@/components/code-editor/LazyCodeViewer.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
@@ -101,20 +102,20 @@ function json(value: unknown): string {
       @focus="loadCodeViewer"
     >
       <span :class="ui.status()" :data-state="state" :aria-label="stateLabel" role="img">
-        <icon-lucide-loader-circle
-          v-if="state === 'pending'"
-          :class="[ui.statusIcon(), 'animate-spin motion-reduce:animate-none']"
+        <AppLoader v-if="state === 'pending'" variant="level-bars" size="xs" />
+        <icon-ph-check-bold
+          v-else-if="state === 'done'"
+          :class="[ui.statusIcon(), 'um-status-pop']"
         />
-        <icon-lucide-check v-else-if="state === 'done'" :class="ui.statusIcon()" />
-        <icon-lucide-triangle-alert v-else :class="ui.statusIcon()" />
+        <icon-ph-warning v-else :class="[ui.statusIcon(), 'um-status-pop']" />
       </span>
       <span :class="ui.name()">{{ name }}</span>
       <span :class="ui.summary()">{{ summary }}</span>
       <span v-if="undone" :class="ui.undone()" data-slot="chat-tool-undone">
-        <icon-lucide-undo-2 :class="ui.undoneIcon()" aria-hidden="true" />
+        <icon-ph-arrow-u-up-left :class="ui.undoneIcon()" aria-hidden="true" />
         {{ ai.toolUndone }}
       </span>
-      <icon-lucide-chevron-down v-if="expandable" :class="ui.chevron()" aria-hidden="true" />
+      <icon-ph-caret-down v-if="expandable" :class="ui.chevron()" aria-hidden="true" />
     </CollapsibleTrigger>
     <CollapsibleContent :class="collapsibleContentMotion">
       <div :class="ui.body()">

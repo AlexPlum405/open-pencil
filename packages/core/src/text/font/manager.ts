@@ -10,7 +10,7 @@ import {
   normalizeFontFamily,
   parseFontStyle
 } from '@open-pencil/scene-graph/font-style'
-import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
+import { SECOND_MS, withDeadline } from '@open-pencil/std/timing'
 
 import { DEFAULT_FONT_FAMILY, IS_BROWSER } from '#core/constants'
 import {
@@ -50,8 +50,15 @@ import {
 } from '#core/text/font/variation'
 import { sfntFont } from '#core/text/font/woff2'
 import { collectGraphFontKeys } from '#core/text/requirements/collect'
+import { inUnicodeRange } from '#core/text/web-font/faces'
 import { normalizedCoverageText, WebFontResolver } from '#core/text/web-font/resolver'
 import type { WebFontFetch, WebFontProviderId } from '#core/text/web-font/resolver'
+
+/**
+ * Total budget for one remote font download: long enough to fail over past an unreachable
+ * provider (3.5s head timeout) and fetch a catalog plus WOFF2 from the next working provider.
+ */
+const FONT_DOWNLOAD_DEADLINE_MS = 20 * SECOND_MS
 
 export type { BundledFontLocator } from '#core/text/font/bundled'
 
@@ -89,6 +96,11 @@ export class FontManager {
    */
   private inferredFaces = new Set<string>()
   private remoteCoverage = new Map<string, Set<string>>()
+  /**
+   * Unicode ranges of subsets a provider still serves for a whole-downloaded remote face, so
+   * later text only triggers a re-fetch when it enters one of those un-downloaded subsets.
+   */
+  private remoteUncoveredRanges = new Map<string, string[]>()
   private instanceVariations = new WeakMap<ArrayBuffer, Map<string, FontVariation[] | null>>()
   private variations = new WeakMap<
     ArrayBuffer,
@@ -318,6 +330,14 @@ export class FontManager {
     this.webFonts.setRemoteFetch(fetcher)
   }
 
+  setWebFontProviderOrder(order: readonly WebFontProviderId[]): void {
+    this.webFonts.setProviderOrder(order)
+  }
+
+  onWebFontProviderOrderChange(listener: (order: WebFontProviderId[]) => void): () => void {
+    return this.webFonts.onProviderOrderChange(listener)
+  }
+
   resetWebFontFailures(family?: string, style?: string): void {
     this.webFonts.resetFailures(family, style)
   }
@@ -335,13 +355,18 @@ export class FontManager {
     style = 'Regular',
     characters = ''
   ): Promise<ArrayBuffer | null> {
-    const cached = await this.readDownloadedFont(family, style, characters)
+    const cached = await this.readDownloadedFontEntry(family, style, characters)
     if (!cached) return null
     const key = `${family}|${style}`
-    const loadedCoverage = this.remoteCoverage.get(key) ?? new Set<string>()
-    for (const character of normalizedCoverageText(characters)) loadedCoverage.add(character)
-    this.remoteCoverage.set(key, loadedCoverage)
-    return this.registerAndCache(family, style, cached, 'cache')
+    if (cached.whole) {
+      this.remoteCoverage.delete(key)
+      this.remoteUncoveredRanges.delete(key)
+    } else {
+      const loadedCoverage = this.remoteCoverage.get(key) ?? new Set<string>()
+      for (const character of normalizedCoverageText(characters)) loadedCoverage.add(character)
+      this.remoteCoverage.set(key, loadedCoverage)
+    }
+    return this.registerAndCache(family, style, cached.data, 'cache')
   }
 
   async requestLocalFontAccess(): Promise<FontInfo[]> {
@@ -451,6 +476,38 @@ export class FontManager {
     return withHarfBuzz(this.downloadFont(family, style, characters, signal))
   }
 
+  private hasSatisfiedRemoteCoverage(faceKey: string, characters: string): boolean {
+    const coverage = this.remoteCoverage.get(faceKey)
+    if (coverage) {
+      return Boolean(
+        characters && Array.from(characters).every((character) => coverage.has(character))
+      )
+    }
+    const uncoveredRanges = this.remoteUncoveredRanges.get(faceKey)
+    return Boolean(
+      uncoveredRanges &&
+      this.loadedFamilies.has(faceKey) &&
+      !this.needsUncoveredRange(uncoveredRanges, characters)
+    )
+  }
+
+  private recordRemoteCoverage(
+    faceKey: string,
+    characterSubset: boolean,
+    uncoveredRanges: string[],
+    requestedCharacters: string
+  ): void {
+    if (!characterSubset) {
+      this.remoteCoverage.delete(faceKey)
+      this.remoteUncoveredRanges.set(faceKey, uncoveredRanges)
+      return
+    }
+    this.remoteUncoveredRanges.delete(faceKey)
+    const loadedCoverage = this.remoteCoverage.get(faceKey) ?? new Set<string>()
+    for (const character of requestedCharacters) loadedCoverage.add(character)
+    this.remoteCoverage.set(faceKey, loadedCoverage)
+  }
+
   private async downloadFont(
     family: string,
     style = 'Regular',
@@ -459,25 +516,21 @@ export class FontManager {
   ): Promise<ArrayBuffer | null> {
     signal?.throwIfAborted()
     if (typeof fetch === 'undefined') return null
-    const coverage = this.remoteCoverage.get(`${family}|${style}`)
-    if (
-      characters &&
-      coverage &&
-      Array.from(characters).every((character) => coverage.has(character))
-    ) {
+    const faceKey = `${family}|${style}`
+    if (this.hasSatisfiedRemoteCoverage(faceKey, characters)) {
       return this.loadedData(family, style)
     }
     try {
+      const coverage = this.remoteCoverage.get(faceKey)
       const requestedCharacters = normalizedCoverageText(
         `${coverage ? Array.from(coverage).join('') : ''}${characters}`
       )
       const normalized = normalizeFontFamily(family)
       const families = normalized === family ? [family] : [family, normalized]
-      // A font is a real download, so it gets a transfer's time before it counts as failed. The
-      // deadline's signal goes on only with the caller's: without one, concurrent loads of a face
-      // share one download, which a signal of its own would split.
+      // A font is a real download, so it gets a generous budget to fail over from an unreachable
+      // provider and download from the next. Without a caller signal, concurrent loads share one.
       const resolved = await withDeadline(
-        DEADLINE_MS.transfer,
+        FONT_DOWNLOAD_DEADLINE_MS,
         (bounded) =>
           this.webFonts.fetchFont(
             families,
@@ -491,11 +544,15 @@ export class FontManager {
       const primary = resolved.buffers[0]
       // Providers serve faces by weight; a named face comes only from a variable file that has it.
       if (!namesWeight(style) && !hasNamedInstance(primary, style)) return null
-      await this.writeDownloadedFont(family, style, primary, requestedCharacters)
+      const wholeFace = !resolved.characterSubset && resolved.buffers.length === 1
+      await this.writeDownloadedFont(family, style, primary, wholeFace ? '' : requestedCharacters)
       const registered = this.registerAndCache(family, style, primary, resolved.provider)
-      const loadedCoverage = this.remoteCoverage.get(`${family}|${style}`) ?? new Set<string>()
-      for (const character of requestedCharacters) loadedCoverage.add(character)
-      this.remoteCoverage.set(`${family}|${style}`, loadedCoverage)
+      this.recordRemoteCoverage(
+        faceKey,
+        resolved.characterSubset,
+        resolved.uncoveredRanges,
+        requestedCharacters
+      )
       for (const supplemental of resolved.buffers.slice(1)) {
         this.registerSupplemental(family, style, supplemental)
       }
@@ -546,10 +603,15 @@ export class FontManager {
     const shared = this.sharedVariableFace(family, style)
     if (shared) return this.withRemoteCoverage(family, style, shared, characters, signal)
 
+    // A face the host already reported as locally installed in an undrawable format (such as
+    // macOS 15+ PingFang `hvgl`) is a platform font not served by web font providers; skip remote
+    // lookups so opening documents does not stall waiting on remote catalogs or timeouts.
+    const unsupportedLocal =
+      this.unavailableFaces.get(`${family}|${style}`) === 'unsupported-format'
     const found =
       (await this.loadBundledFont(family, style)) ??
       (await this.loadCachedFont(family, style, characters)) ??
-      (await this.loadRemoteFont(family, style, characters, signal)) ??
+      (unsupportedLocal ? null : await this.loadRemoteFont(family, style, characters, signal)) ??
       (await this.loadStandIn(family, style))
     if (!found) this.missingFaces.add(`${family}|${style}`)
     return found
@@ -581,6 +643,15 @@ export class FontManager {
     }
   }
 
+  private needsUncoveredRange(ranges: readonly string[], characters: string): boolean {
+    if (ranges.length === 0 || !characters) return false
+    for (const character of characters) {
+      const codePoint = character.codePointAt(0)
+      if (codePoint !== undefined && inUnicodeRange(ranges, codePoint)) return true
+    }
+    return false
+  }
+
   /**
    * `data`, or a web font fetched again with `characters` when it came from the web without them,
    * as a provider cuts a font down to the text it is asked for.
@@ -592,11 +663,14 @@ export class FontManager {
     characters: string,
     signal?: AbortSignal
   ): Promise<ArrayBuffer> {
-    const remoteCoverage = this.remoteCoverage.get(`${family}|${style}`)
+    const faceKey = `${family}|${style}`
+    const remoteCoverage = this.remoteCoverage.get(faceKey)
+    const uncoveredRanges = this.remoteUncoveredRanges.get(faceKey)
     const missingRemoteCoverage = Boolean(
       characters &&
-      remoteCoverage &&
-      Array.from(characters).some((character) => !remoteCoverage.has(character))
+      ((remoteCoverage &&
+        Array.from(characters).some((character) => !remoteCoverage.has(character))) ||
+        (uncoveredRanges && this.needsUncoveredRange(uncoveredRanges, characters)))
     )
     return missingRemoteCoverage
       ? ((await this.loadRemoteFont(family, style, characters, signal)) ?? data)
@@ -625,6 +699,9 @@ export class FontManager {
       if (!wght || (!named && (weight < wght.min || weight > wght.max))) continue
       const coverage = this.remoteCoverage.get(key)
       if (coverage) this.remoteCoverage.set(`${family}|${style}`, new Set(coverage))
+      const uncoveredRanges = this.remoteUncoveredRanges.get(key)
+      if (uncoveredRanges)
+        this.remoteUncoveredRanges.set(`${family}|${style}`, [...uncoveredRanges])
       return this.registerInferred(family, style, data, key, this.loadedFamilySources.get(key))
     }
     return null
@@ -650,6 +727,7 @@ export class FontManager {
     if (source === 'registered') {
       this.inferredFaces.delete(`${family}|${style}`)
       this.remoteCoverage.delete(`${family}|${style}`)
+      this.remoteUncoveredRanges.delete(`${family}|${style}`)
       this.takeOverCoveredFaces(family, style, data)
     }
     await loadHarfBuzz()
@@ -699,6 +777,7 @@ export class FontManager {
       if (face.italic !== italic || !namesWeight(faceStyle)) continue
       if (face.weight < wght.min || face.weight > wght.max) continue
       this.remoteCoverage.delete(key)
+      this.remoteUncoveredRanges.delete(key)
       this.registerInferred(family, faceStyle, data, sourceKey, 'registered')
     }
   }
@@ -789,8 +868,11 @@ export class FontManager {
   }
 
   remoteStyleNeedsCoverage(family: string, style: string, characters: readonly string[]): boolean {
-    const coverage = this.remoteCoverage.get(`${family}|${style}`)
-    return !!coverage && characters.some((character) => !coverage.has(character))
+    const faceKey = `${family}|${style}`
+    const coverage = this.remoteCoverage.get(faceKey)
+    if (coverage) return characters.some((character) => !coverage.has(character))
+    const uncoveredRanges = this.remoteUncoveredRanges.get(faceKey)
+    return !!uncoveredRanges && this.needsUncoveredRange(uncoveredRanges, characters.join(''))
   }
 
   loadedData(family: string, style: string): ArrayBuffer | null {
@@ -1089,14 +1171,18 @@ export class FontManager {
     }
   }
 
-  private async readDownloadedFont(
+  private async readDownloadedFontEntry(
     family: string,
     style: string,
     characters = ''
-  ): Promise<ArrayBuffer | null> {
+  ): Promise<{ data: ArrayBuffer; whole: boolean } | null> {
     if (!this.downloadedFontCache) return null
     try {
-      return await this.downloadedFontCache.read(family, style, characters)
+      if (this.downloadedFontCache.readFace) {
+        return await this.downloadedFontCache.readFace(family, style, characters)
+      }
+      const data = await this.downloadedFontCache.read(family, style, characters)
+      return data ? { data, whole: false } : null
     } catch (e) {
       console.warn(`Downloaded font cache read failed for "${family}" ${style}:`, e)
       return null

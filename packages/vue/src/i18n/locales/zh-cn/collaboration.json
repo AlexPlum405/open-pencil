@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "无法打开麦克风",
   "voiceUnavailableDescription": "可能有其他应用正在使用它。请选择其他麦克风或关闭该应用，然后重试。",
   "voiceUnsupportedTitle": "此处无法使用语音通话",
-  "voiceUnsupportedDescription": "此浏览器无法使用麦克风。"
+  "voiceUnsupportedDescription": "此浏览器无法使用麦克风。",
+  "uploadAvatar": "上传头像",
+  "changeAvatar": "更换头像",
+  "removeAvatar": "移除",
+  "avatarUploadFailed": "无法读取该图片，请换一张图片重试。"
 }

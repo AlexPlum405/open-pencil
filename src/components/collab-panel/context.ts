@@ -4,6 +4,7 @@ import type { InjectionKey, ShallowUnwrapRef } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { useCollabIdentity } from '@/app/collab/identity'
 import { useJoinRoom } from '@/app/collab/join'
 import { activeRoom } from '@/app/collab/rooms'
 import { DEFAULT_COLLAB_STATE, useCollabInjected } from '@/app/collab/use'
@@ -17,6 +18,7 @@ import { getShareURL } from '@/constants'
 
 function createCollabPanelContext() {
   const collab = useCollabInjected()
+  const identity = useCollabIdentity()
   const joinRoomFromInput = useJoinRoom()
   const { copy } = useClipboard()
   const common = useMessages('common')
@@ -48,6 +50,7 @@ function createCollabPanelContext() {
       {
         name: state.value.localName,
         color: state.value.localColor,
+        avatar: state.value.localAvatar ?? identity.avatar.value,
         agents: store ? presenceOf(store).agents.value : [],
         voice: voice?.joined.value
           ? {
@@ -108,6 +111,11 @@ function createCollabPanelContext() {
     if (storeRef.value) renameAgent(storeRef.value, agentId, name)
   }
 
+  function setLocalAvatar(avatar: string | null) {
+    if (collab) collab.setLocalAvatar(avatar)
+    else identity.setAvatar(avatar)
+  }
+
   return {
     common,
     messages: collaboration,
@@ -126,7 +134,8 @@ function createCollabPanelContext() {
     clearJoinError,
     disconnect,
     follow,
-    renameLocalAgent
+    renameLocalAgent,
+    setLocalAvatar
   }
 }
 

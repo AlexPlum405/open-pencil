@@ -22,6 +22,8 @@ export interface DesignProfileOption {
   /** The profile's model and where it runs. */
   metadata: string
   takesImages: boolean
+  providerID?: string
+  modelName?: string
 }
 
 /**
@@ -42,12 +44,17 @@ export function useDesignProfiles() {
   }
 
   const profiles = computed<DesignProfileOption[]>(() =>
-    designModelProfiles().map((profile) => ({
-      value: profile.id,
-      label: profile.name,
-      metadata: profileMetadata(profile),
-      takesImages: profile.capabilities.includes('vision')
-    }))
+    designModelProfiles().map((profile) => {
+      const providerID = modelConnection(profile.connectionId)?.providerID
+      return {
+        value: profile.id,
+        label: profile.name,
+        metadata: profileMetadata(profile),
+        takesImages: profile.capabilities.includes('vision'),
+        providerID,
+        modelName: profileModelName(profile) || profile.name
+      }
+    })
   )
 
   const selectedProfileId = computed({

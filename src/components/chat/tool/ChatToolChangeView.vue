@@ -55,7 +55,7 @@ const aspectRatio = computed(() =>
           data-test-id="chat-review-change"
           @click="changeReview.review(change.toolCallId)"
         >
-          <icon-lucide-scan-eye class="size-3.5" />
+          <icon-ph-scan class="size-3.5" />
         </IconButton>
         <IconButton
           v-if="hasImages && highlightURL"
@@ -64,7 +64,7 @@ const aspectRatio = computed(() =>
           :label="ai.changeHighlight"
           @click="highlight = !highlight"
         >
-          <icon-lucide-highlighter class="size-3.5" />
+          <icon-ph-highlighter class="size-3.5" />
         </IconButton>
       </div>
     </div>

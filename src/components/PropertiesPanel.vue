@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, watchEffect } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -18,7 +19,6 @@ import CodePanel from './CodePanel.vue'
 import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignCheckPanel from './design-check/DesignCheckPanel.vue'
 import DesignPanel from './DesignPanel.vue'
-import ZoomDropdown from './editor/ZoomDropdown.vue'
 import AnimatePanel from './slides/animate/AnimatePanel.vue'
 
 const propertiesTabs = tv(propertiesTabsTheme)
@@ -52,12 +52,45 @@ const problemCount = computed(() => {
   const counts = countIssues(snapshot.issues)
   return { total: counts.error + counts.warning, severity: counts.error > 0 ? 'error' : 'warning' }
 })
+
+const tabBarRef = useTemplateRef<HTMLElement>('tabBar')
+const sliderGeometry = ref<{ left: number; width: number } | null>(null)
+
+function syncTabSlider(): void {
+  const bar = tabBarRef.value
+  if (!bar) return
+  const activeEl = bar.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
+  if (!activeEl || activeEl.offsetWidth === 0) {
+    sliderGeometry.value = null
+    return
+  }
+  sliderGeometry.value = { left: activeEl.offsetLeft, width: activeEl.offsetWidth }
+}
+
+useResizeObserver(tabBarRef, syncTabSlider)
+onMounted(() => void nextTick(syncTabSlider))
+watch(
+  [activeTab, animates, lints, commenting, history],
+  () => {
+    void nextTick(syncTabSlider)
+  },
+  { flush: 'post' }
+)
+
+const sliderStyle = computed(() => {
+  const geo = sliderGeometry.value
+  if (!geo) return undefined
+  return {
+    width: `${geo.width}px`,
+    transform: `translateX(${geo.left}px)`
+  }
+})
 </script>
 
 <template>
   <aside
     data-test-id="properties-panel"
-    class="flex min-w-0 flex-1 flex-col overflow-hidden border-s border-border bg-panel"
+    class="flex min-w-0 flex-1 flex-col overflow-hidden border-s border-border/65 bg-panel"
     style="contain: paint layout style"
   >
     <CloudVersionHistory v-if="history" />
@@ -67,52 +100,73 @@ const problemCount = computed(() => {
       v-model="activeTab"
       class="flex min-h-0 flex-1 flex-col"
     >
-      <TabsList :class="tabStyles.list()">
-        <TabsTrigger
-          value="design"
-          data-test-id="properties-tab-design"
-          :class="tabStyles.trigger()"
-        >
-          {{ panels.design }}
-        </TabsTrigger>
-        <TabsTrigger
-          v-if="animates"
-          value="animate"
-          data-test-id="properties-tab-animate"
-          :class="tabStyles.trigger()"
-        >
-          <icon-lucide-wand-sparkles :class="tabStyles.icon()" aria-hidden="true" />
-          <span :class="tabStyles.label()">{{ slideMessages.animate }}</span>
-        </TabsTrigger>
-        <TabsTrigger value="code" data-test-id="properties-tab-code" :class="tabStyles.trigger()">
-          <icon-lucide-code :class="tabStyles.icon()" aria-hidden="true" />
-          <span :class="tabStyles.label()">{{ panels.code }}</span>
-        </TabsTrigger>
-        <TabsTrigger value="ai" data-test-id="properties-tab-ai" :class="tabStyles.trigger()">
-          <icon-lucide-sparkles :class="tabStyles.icon()" aria-hidden="true" />
-          <span :class="tabStyles.label()">{{ panels.ai }}</span>
-        </TabsTrigger>
-        <TabsTrigger
-          v-if="lints"
-          value="lint"
-          data-test-id="properties-tab-lint"
-          :aria-label="
-            problemCount?.total
-              ? `${checkMessages.tab}, ${checkMessages.tabCount({ count: problemCount.total })}`
-              : checkMessages.tab
-          "
-          :class="tabStyles.trigger()"
-        >
-          <!-- Errors and warnings tint the icon, which costs no room in a full row. -->
-          <icon-lucide-list-checks
-            :data-severity="problemCount?.total ? problemCount.severity : undefined"
-            :class="tabStyles.icon()"
+      <div ref="tabBar" :class="tabStyles.bar()">
+        <TabsList :class="tabStyles.list()">
+          <span
+            v-if="sliderStyle"
+            :class="tabStyles.slider()"
+            :style="sliderStyle"
             aria-hidden="true"
           />
-          <span :class="tabStyles.label()">{{ checkMessages.tab }}</span>
-        </TabsTrigger>
-        <ZoomDropdown v-if="activeTab === 'design'" />
-      </TabsList>
+          <TabsTrigger
+            value="design"
+            data-test-id="properties-tab-design"
+            :data-fallback="!sliderStyle || undefined"
+            :class="tabStyles.trigger()"
+          >
+            <icon-ph-sliders-horizontal :class="tabStyles.icon()" aria-hidden="true" />
+            <span :class="tabStyles.label()">{{ panels.design }}</span>
+          </TabsTrigger>
+          <TabsTrigger
+            v-if="animates"
+            value="animate"
+            data-test-id="properties-tab-animate"
+            :data-fallback="!sliderStyle || undefined"
+            :class="tabStyles.trigger()"
+          >
+            <icon-ph-magic-wand :class="tabStyles.icon()" aria-hidden="true" />
+            <span :class="tabStyles.label()">{{ slideMessages.animate }}</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="code"
+            data-test-id="properties-tab-code"
+            :data-fallback="!sliderStyle || undefined"
+            :class="tabStyles.trigger()"
+          >
+            <icon-ph-code :class="tabStyles.icon()" aria-hidden="true" />
+            <span :class="tabStyles.label()">{{ panels.code }}</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="ai"
+            data-test-id="properties-tab-ai"
+            :data-fallback="!sliderStyle || undefined"
+            :class="tabStyles.trigger()"
+          >
+            <icon-ph-sparkle :class="tabStyles.icon()" aria-hidden="true" />
+            <span :class="tabStyles.label()">{{ panels.ai }}</span>
+          </TabsTrigger>
+          <TabsTrigger
+            v-if="lints"
+            value="lint"
+            data-test-id="properties-tab-lint"
+            :data-fallback="!sliderStyle || undefined"
+            :aria-label="
+              problemCount?.total
+                ? `${checkMessages.tab}, ${checkMessages.tabCount({ count: problemCount.total })}`
+                : checkMessages.tab
+            "
+            :class="tabStyles.trigger()"
+          >
+            <!-- Errors and warnings tint the icon, which costs no room in a full row. -->
+            <icon-ph-checks
+              :data-severity="problemCount?.total ? problemCount.severity : undefined"
+              :class="tabStyles.icon()"
+              aria-hidden="true"
+            />
+            <span :class="tabStyles.label()">{{ checkMessages.tab }}</span>
+          </TabsTrigger>
+        </TabsList>
+      </div>
 
       <TabsContent
         value="design"

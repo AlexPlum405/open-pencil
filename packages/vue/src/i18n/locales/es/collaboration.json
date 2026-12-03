@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "No se puede abrir el micrófono",
   "voiceUnavailableDescription": "Puede que otra aplicación lo esté usando. Elige otro micrófono o cierra esa aplicación y vuelve a intentarlo.",
   "voiceUnsupportedTitle": "Las llamadas de voz no están disponibles aquí",
-  "voiceUnsupportedDescription": "Este navegador no puede usar un micrófono."
+  "voiceUnsupportedDescription": "Este navegador no puede usar un micrófono.",
+  "uploadAvatar": "Subir avatar",
+  "changeAvatar": "Cambiar avatar",
+  "removeAvatar": "Eliminar",
+  "avatarUploadFailed": "No se pudo leer esa imagen. Prueba con otro archivo."
 }

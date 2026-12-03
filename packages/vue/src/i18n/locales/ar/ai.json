@@ -503,5 +503,20 @@
   "replyTokens": "{input} داخل · {output} خارج",
   "replyCachedTokens": "{cached} من الذاكرة المؤقتة",
   "skillErrorNoDescription": "لا يوجد وصف في البيانات الأمامية لملف SKILL.md.",
-  "skillErrorNoName": "لا يوجد اسم في البيانات الأمامية لملف SKILL.md."
+  "skillErrorNoName": "لا يوجد اسم في البيانات الأمامية لملف SKILL.md.",
+  "chatWorking": "جارٍ العمل…",
+  "thinkingElapsed": "يفكّر · {seconds} ث",
+  "historyToday": "اليوم",
+  "historyYesterday": "أمس",
+  "historyEarlier": "أقدم",
+  "starterHeading": "جرّب أن تطلب",
+  "starterDesignLayout": "أنشئ قسماً رئيسياً أنيقاً لصفحة هبوط",
+  "starterDesignAudit": "راجع المسافات والتسلسل البصري",
+  "starterDesignComponents": "ابنِ مكوّن بطاقة قابلاً لإعادة الاستخدام",
+  "starterBoardBrainstorm": "نظّم الأفكار في مجموعات ملاحظات لاصقة",
+  "starterBoardFlow": "ارسم تدفّق تهيئة المستخدم الجديد",
+  "starterBoardSummary": "لخّص هذه اللوحة في بنود عمل واضحة",
+  "starterSlidesOutline": "أنشئ شريحة عنوان وجدول أعمال مرتبة",
+  "starterSlidesPolish": "حسّن تنسيق الخطوط والتوازن البصري",
+  "starterSlidesSummary": "أضف شريحة ختامية بأهم الخلاصات"
 }

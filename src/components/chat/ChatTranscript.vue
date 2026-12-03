@@ -11,12 +11,14 @@ import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { usageOf } from '@/app/ai/chat/metadata'
 import type { QueuedMessage } from '@/app/ai/chat/queue'
 import { reviewOf } from '@/app/ai/review/message'
+import { useCollabIdentity } from '@/app/collab/identity'
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
 import ChatReferenceText from '@/components/chat/reference/ChatReferenceText.vue'
 import { CHAT_NODES_LIVE } from '@/components/chat/tool/context'
+import PersonAvatar from '@/components/presence/PersonAvatar.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 
 import ChatMessage from './ChatMessage.vue'
 import { useScrollFollowing } from './transcript/useScrollFollowing'
@@ -38,7 +40,9 @@ const {
   sending = null,
   compacting = false,
   reviewing = false,
-  reviewsActionable = false
+  reviewsActionable = false,
+  starterPrompts = [],
+  canPrompt = false
 } = defineProps<{
   messages: UIMessage[]
   status: ChatStatus
@@ -64,6 +68,10 @@ const {
   reviewing?: boolean
   /** Whether a review's findings can be sent on now, which needs no live chat. */
   reviewsActionable?: boolean
+  /** Starter prompt suggestions shown in the empty state for the active editor surface. */
+  starterPrompts?: readonly string[]
+  /** Whether clicking an empty-state starter prompt can send right now. */
+  canPrompt?: boolean
 }>()
 const emit = defineEmits<{
   continue: []
@@ -73,8 +81,10 @@ const emit = defineEmits<{
   edit: [messageId: string, text: string]
   removeQueued: [id: string]
   fixReview: [messageId: string]
+  prompt: [text: string]
 }>()
 const ai = useMessages('ai')
+const identity = useCollabIdentity()
 provide(
   CHAT_NODES_LIVE,
   computed(() => nodesLive)
@@ -146,23 +156,55 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
       class="h-full px-3 pt-3 data-overflow-end:mask-b-from-[calc(100%-2rem)] [&>div]:h-full"
       :data-overflow-end="(messages.length && !arrivedState.bottom) || undefined"
     >
-      <AppPlaceholder
+      <div
         v-if="messages.length === 0 && sending === null && !compacting && !reviewing"
         data-test-id="chat-empty-state"
-        :label="ai.describeCreateOrChange"
-        :ui="{ root: 'h-full' }"
+        class="flex h-full flex-col items-center justify-center px-2 py-6"
       >
-        <template #icon>
-          <icon-lucide-message-circle class="size-5" />
-        </template>
-      </AppPlaceholder>
+        <div class="flex w-full max-w-68 flex-col items-center gap-4 text-center">
+          <div class="flex flex-col items-center gap-2.5">
+            <div
+              class="flex size-10 items-center justify-center rounded-2xl border border-(--chat-chip-border) bg-(--chat-chip-bg) text-muted shadow-xs"
+              aria-hidden="true"
+            >
+              <icon-ph-sparkle class="size-4.5" />
+            </div>
+            <p class="text-xs leading-relaxed font-medium text-surface/90">
+              {{ ai.describeCreateOrChange }}
+            </p>
+          </div>
+          <div
+            v-if="canPrompt && starterPrompts.length"
+            class="flex w-full flex-col gap-1.5"
+            data-slot="chat-starters"
+          >
+            <span class="px-1 text-start text-3xs font-medium text-muted/80">
+              {{ ai.starterHeading }}
+            </span>
+            <button
+              v-for="starter in starterPrompts"
+              :key="starter"
+              type="button"
+              data-test-id="chat-starter-prompt"
+              class="group/chip flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-(--chat-chip-border) bg-(--chat-chip-bg) px-3 py-2 text-start text-2xs leading-snug text-surface/90 transition-[background-color,border-color,transform] duration-150 hover:border-(--chat-chip-hover-border) hover:bg-(--chat-chip-hover-bg) focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-panel-focus active:scale-[0.985]"
+              @click="emit('prompt', starter)"
+            >
+              <span class="min-w-0 flex-1">{{ starter }}</span>
+              <icon-ph-arrow-up-right
+                class="size-3 shrink-0 text-muted/70 transition-transform duration-150 group-hover/chip:translate-x-0.5 group-hover/chip:-translate-y-0.5 group-hover/chip:text-surface motion-reduce:transition-none"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- Messages -->
       <div
         v-else
         ref="transcriptContent"
         data-test-id="chat-messages"
-        class="flex flex-col gap-3 pb-5"
+        class="flex flex-col gap-4 pb-6"
       >
         <template
           v-for="({ message: msg, compaction, review, tokensAfter }, index) in entries"
@@ -195,12 +237,24 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
           />
         </template>
 
-        <div v-if="sending !== null" class="flex justify-end" data-test-id="chat-sending-message">
+        <div
+          v-if="sending !== null"
+          class="chat-enter flex items-start justify-end gap-2"
+          data-test-id="chat-sending-message"
+        >
           <div
-            class="max-w-[85%] rounded-xl rounded-ee-md bg-accent px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-on-accent"
+            class="max-w-[85%] rounded-2xl rounded-ee-md border border-(--chat-user-border) bg-(--chat-user-bg) px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-surface shadow-(--chat-user-shadow)"
           >
             <ChatReferenceText :text="sending" />
           </div>
+          <PersonAvatar
+            :name="identity.name.value"
+            :color="identity.color"
+            :image="identity.avatar.value"
+            size="sm"
+            :bordered="false"
+            class="mt-0.5 shrink-0"
+          />
         </div>
 
         <p
@@ -209,10 +263,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
           class="flex items-center justify-center gap-1.5 py-1 text-2xs text-muted"
           data-test-id="chat-compacting"
         >
-          <icon-lucide-loader-circle
-            class="size-3 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
+          <AppLoader variant="tide-ring" size="xs" />
           {{ ai.compacting }}
         </p>
 
@@ -222,33 +273,19 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
           class="flex items-center justify-center gap-1.5 py-1 text-2xs text-muted"
           data-test-id="chat-reviewing"
         >
-          <icon-lucide-loader-circle
-            class="size-3 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
+          <AppLoader variant="tide-ring" size="xs" />
           {{ ai.reviewing }}
         </p>
 
         <!-- Shown while the AI works, below whatever it has sent so far. -->
-        <div v-if="isThinking" data-test-id="chat-typing-indicator" class="flex gap-2">
-          <div
-            class="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/20 text-3xs font-bold text-muted"
-          >
-            AI
-          </div>
-          <div class="flex items-center gap-1 py-2">
-            <span
-              class="size-1.5 animate-bounce motion-reduce:animate-none rounded-full bg-muted"
-            />
-            <span
-              class="size-1.5 animate-bounce motion-reduce:animate-none rounded-full bg-muted"
-              :style="{ animationDelay: '150ms' }"
-            />
-            <span
-              class="size-1.5 animate-bounce motion-reduce:animate-none rounded-full bg-muted"
-              :style="{ animationDelay: '300ms' }"
-            />
-          </div>
+        <div
+          v-if="isThinking"
+          role="status"
+          data-test-id="chat-typing-indicator"
+          class="chat-enter flex items-center gap-2 px-1 py-1 text-2xs text-muted"
+        >
+          <AppLoader variant="dot-field" size="sm" class="text-primary" />
+          <span class="chat-shimmer-text font-medium">{{ ai.chatWorking }}</span>
         </div>
 
         <ChatMessageQueued
@@ -272,7 +309,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
         <!-- Continue button when step limit reached -->
         <div v-if="showContinue" class="flex justify-center py-2">
           <AppButton color="primary" variant="soft" shape="pill" @click="emit('continue')">
-            <template #leading><icon-lucide-play class="size-3" /></template>
+            <template #leading><icon-ph-play class="size-3" /></template>
             {{ ai.continueChat }}
           </AppButton>
         </div>
@@ -284,9 +321,9 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
     <IconButton
       v-if="messages.length && !arrivedState.bottom"
       :label="ai.jumpToLatest"
-      class="absolute inset-e-3 bottom-3 border border-border bg-panel shadow-sm"
+      class="absolute inset-e-3 bottom-3 border border-border bg-panel shadow-sm transition-transform duration-150 active:scale-[0.94]"
       @click="resumeFollowing"
-      ><icon-lucide-arrow-down class="size-4"
+      ><icon-ph-arrow-down class="size-3.5"
     /></IconButton>
   </ScrollAreaRoot>
 </template>

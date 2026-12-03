@@ -118,5 +118,28 @@ export const settingsMessageDefaults = {
   storage: 'Storage',
   cloud: 'Cloud',
   mobilePanelNavigation: 'Mobile panel navigation',
-  notifications: 'Notifications'
+  notifications: 'Notifications',
+  chatAnimationStyle: 'Chat animation style',
+  chatAnimationStyleHint:
+    'Choose subtle motion or expressive feedback while the assistant thinks and edits.',
+  chatAnimationRestrained: 'Restrained',
+  chatAnimationExpressive: 'Expressive',
+  networkProxy: 'Network proxy',
+  networkProxyDescription:
+    'Route font downloads, AI requests, and desktop traffic through a proxy. Defaults to your system proxy.',
+  networkProxyMode: 'Proxy mode',
+  networkProxyModeDescription:
+    'Follow the operating system proxy, enter a custom address, or connect directly.',
+  networkProxySystem: 'Follow system',
+  networkProxyCustom: 'Custom proxy',
+  networkProxyDirect: 'Direct (no proxy)',
+  networkProxyUrl: 'Proxy URL',
+  networkProxyUrlHint: 'Supports http://, https://, socks5://, and socks5h:// addresses.',
+  networkProxyInvalidURL:
+    'Enter a valid proxy URL starting with http://, https://, socks5://, or socks5h://.',
+  networkProxyTest: 'Connection test',
+  networkProxyTestDescription: 'Verify that online fonts and remote endpoints are reachable.',
+  networkProxyTestAction: 'Test connection',
+  networkProxyTestSuccess: params('Connected in {ms} ms.'),
+  networkProxyTestFailed: params('Connection failed: {error}')
 } as const

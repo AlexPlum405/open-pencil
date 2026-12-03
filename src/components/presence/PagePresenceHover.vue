@@ -36,7 +36,12 @@ const people = computed(() => {
   const state = collab?.state.value ?? DEFAULT_COLLAB_STATE
   const presence = presenceOf(store)
   return pagePresenceRows(
-    { name: state.localName, color: state.localColor, agents: presence.agents.value },
+    {
+      name: state.localName,
+      color: state.localColor,
+      avatar: state.localAvatar,
+      agents: presence.agents.value
+    },
     presence.peers.value,
     pageId
   )

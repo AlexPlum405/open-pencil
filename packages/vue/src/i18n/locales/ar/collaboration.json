@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "يتعذّر فتح الميكروفون",
   "voiceUnavailableDescription": "ربما يستخدمه تطبيق آخر. اختر ميكروفونًا آخر أو أغلق ذلك التطبيق، ثم حاول مرة أخرى.",
   "voiceUnsupportedTitle": "المكالمات الصوتية غير متاحة هنا",
-  "voiceUnsupportedDescription": "لا يمكن لهذا المتصفح استخدام الميكروفون."
+  "voiceUnsupportedDescription": "لا يمكن لهذا المتصفح استخدام الميكروفون.",
+  "uploadAvatar": "رفع صورة شخصية",
+  "changeAvatar": "تغيير الصورة الشخصية",
+  "removeAvatar": "إزالة",
+  "avatarUploadFailed": "تعذّرت قراءة هذه الصورة. يُرجى تجربة ملف آخر."
 }

@@ -7,6 +7,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import type { SubagentTranscript } from '@/app/ai/chat/subagents'
 import { chatSubagentTheme } from '@/components/chat/ui'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 import historyTheme from '@/theme/chat/history'
 
 import ChatSubagentFollowButton from './ChatSubagentFollowButton.vue'
@@ -40,9 +41,9 @@ defineExpose({
   <div ref="root" :class="styles.root()" data-test-id="chat-subagent-header">
     <div :class="styles.header()">
       <IconButton :label="`${common.back}: ${ai.subagentBack}`" size="sm" @click="emit('back')">
-        <icon-lucide-chevron-left data-direction="reading" :class="styles.icon()" />
+        <icon-ph-caret-left data-direction="reading" :class="styles.icon()" />
       </IconButton>
-      <icon-lucide-bot
+      <icon-ph-cpu
         :class="ui.icon()"
         :style="transcript.agent ? { color: transcript.agent.color } : undefined"
         aria-hidden="true"
@@ -54,7 +55,7 @@ defineExpose({
         </span>
       </span>
       <span :class="ui.state()">
-        <icon-lucide-loader-circle v-if="working" :class="ui.spinner()" aria-hidden="true" />
+        <AppLoader v-if="working" variant="stack-blocks" size="xs" class="text-primary" />
         {{ state }}
       </span>
       <ChatSubagentFollowButton

@@ -14,7 +14,7 @@ const ui = chatContextTheme()
 
 <template>
   <div :class="ui.warning()" role="status" data-test-id="chat-context-warning">
-    <icon-lucide-gauge class="size-3.5 shrink-0" aria-hidden="true" />
+    <icon-ph-gauge class="size-3.5 shrink-0" aria-hidden="true" />
     <span :class="ui.warningLabel()">
       {{ compacting ? ai.compacting : ai.contextNearlyFull({ percent }) }}
     </span>

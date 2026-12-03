@@ -4,8 +4,8 @@ export default {
     root: 'flex items-center -space-x-1.5',
     person: 'relative inline-flex shrink-0',
     badge:
-      'absolute -inset-e-1.5 -bottom-1 flex items-center gap-px rounded-full border border-panel bg-panel px-0.5 text-5xs leading-none font-semibold',
-    badgeIcon: 'size-2',
+      'absolute -inset-e-1.5 -bottom-1 flex h-3 min-w-3 items-center justify-center gap-px rounded-full border border-border/80 bg-panel px-0.5 text-[0.5625rem] leading-none font-semibold text-surface shadow-xs tabular-nums',
+    badgeIcon: 'size-2 text-muted',
     /** On someone in the voice call with their microphone off. */
     muted:
       'absolute -bottom-1 -inset-s-1 flex size-3 items-center justify-center rounded-full border border-panel bg-panel text-muted',

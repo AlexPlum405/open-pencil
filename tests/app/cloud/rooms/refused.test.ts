@@ -18,12 +18,13 @@ import type { EditorStore } from '@/app/editor/session'
 import { closeTab, createTab } from '@/app/tabs'
 
 import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
-function tab(options: { stored?: boolean } = {}) {
+function tab(options: { stored?: boolean; unsaved?: boolean } = {}) {
   const calls = { saves: 0, readOnly: [] as boolean[] }
   const store = asDouble<EditorStore>({
     state: { autosaveEnabled: false },
     getStorageBinding: () =>
       options.stored === false ? null : { providerId: 'cloud', documentId: 'document' },
+    hasUnsavedChanges: () => options.unsaved ?? false,
     setReadOnly: (readOnly: boolean) => calls.readOnly.push(readOnly),
     saveFigFile: async () => {
       calls.saves++
@@ -33,12 +34,20 @@ function tab(options: { stored?: boolean } = {}) {
 }
 
 describe('a tab the relay refused', () => {
-  test('shows it, and an editor saves on its own what the room no longer carries', () => {
-    const { store, calls } = tab()
+  test('shows it, and an editor with unsaved changes saves on its own what the room no longer carries', () => {
+    const { store, calls } = tab({ unsaved: true })
     leaveRefusedRoom(store, { permission: 'edit', canSave: true })
     expect(cloudRoomsRefused.value.has(store)).toBe(true)
     expect(store.state.autosaveEnabled).toBe(true)
     expect(calls.saves).toBe(1)
+  })
+
+  test('does not trigger a spurious save when an unmodified document is refused on open', () => {
+    const { store, calls } = tab({ unsaved: false })
+    leaveRefusedRoom(store, { permission: 'edit', canSave: true })
+    expect(cloudRoomsRefused.value.has(store)).toBe(true)
+    expect(store.state.autosaveEnabled).toBe(true)
+    expect(calls.saves).toBe(0)
   })
 
   test('keeps a viewer read-only, and a guest without an account unsaved', () => {

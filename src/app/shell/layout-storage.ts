@@ -14,10 +14,10 @@ const DEFAULT_LEFT_PANEL = 18
 /** The root font size the left panel's share is set for. */
 const DEFAULT_REM_PX = 16
 /**
- * How wide the right panel opens, in rem, whatever the window's width: wide enough for its fields
- * and the AI chat at the interface size, without growing on a large screen as a share would.
+ * How wide the right panel opens, in rem, whatever the window's width: spacious enough for AI
+ * replies, tables, code, and design fields across every tab without cramped wrapping.
  */
-const DEFAULT_RIGHT_PANEL_REM = 16
+const DEFAULT_RIGHT_PANEL_REM = 21
 /** The window width a layout is made for before there is a window, as in tests. */
 const NOMINAL_WINDOW_WIDTH = 1280
 
@@ -26,7 +26,7 @@ function defaultEditorLayout(): number[] {
   const width = IS_BROWSER && window.innerWidth > 0 ? window.innerWidth : NOMINAL_WINDOW_WIDTH
   // Within the panels' own limits in EditorWorkspace.vue.
   const left = clamp((DEFAULT_LEFT_PANEL * remToPx(1)) / DEFAULT_REM_PX, 10, 30)
-  const right = clamp((remToPx(DEFAULT_RIGHT_PANEL_REM) / width) * 100, 10, 30)
+  const right = clamp((remToPx(DEFAULT_RIGHT_PANEL_REM) / width) * 100, 10, 42)
   return [left, 100 - left - right, right]
 }
 

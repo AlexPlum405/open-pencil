@@ -237,6 +237,16 @@ export function switchAdjacentTab(step: 1 | -1): void {
   activateTab(tabs[(index + step + tabs.length) % tabs.length])
 }
 
+type BeforeTabCloseListener = (store: EditorStore) => Promise<void> | void
+
+const beforeTabCloseListeners = new Set<BeforeTabCloseListener>()
+
+/** Runs before a document tab is removed so subsystems (such as chat history) can flush state. */
+export function onTabBeforeClose(listener: BeforeTabCloseListener): () => void {
+  beforeTabCloseListeners.add(listener)
+  return () => beforeTabCloseListeners.delete(listener)
+}
+
 function disposeTabStore(store: EditorStore): void {
   forgetOpenedFigCover(store)
   store.preparationController.dispose()
@@ -267,6 +277,12 @@ export async function closeTab(tabId: string, unsaved?: 'save' | 'discard'): Pro
   if (!tabsRef.value.includes(closingTab)) return
   if (choice !== 'discard' && holdsUnkeptEdits(closingTab.store)) return
   rememberDocumentView(closingTab.store)
+  await Promise.allSettled(
+    [...beforeTabCloseListeners].map(async (listener) => {
+      await listener(closingTab.store)
+    })
+  )
+  if (!tabsRef.value.includes(closingTab)) return
   removeTab(closingTab)
 }
 

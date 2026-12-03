@@ -28,6 +28,7 @@ import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
+import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
 import { commitSelectionResize } from '#vue/shared/input/resize/selection'
@@ -59,11 +60,17 @@ export function useCanvasInput(
   const profile = () => resolveEditorProfile(editor.state)
   /** Whether layers may change: not in a read-only document, nor while the host keeps them. */
   const editsLayers = () => profile().layerEdits === 'all'
+  const panSettle = useNavigationSettle(editor)
   // Canvas chrome that explains layout, such as auto layout child outlines, steps aside while
   // layers move, resize, or rotate.
   watch(
     () => drag.value?.type,
-    (type) => editor.setTransforming(type !== undefined && TRANSFORMING_DRAGS.has(type))
+    (type, previous) => {
+      editor.setTransforming(type !== undefined && TRANSFORMING_DRAGS.has(type))
+      if (type === 'pan' && previous !== 'pan') panSettle.navigate('pan', performance.now())
+      else if (previous === 'pan' && type !== 'pan') panSettle.scheduleSettle()
+    },
+    { flush: 'sync' }
   )
   const canvasLabelEdit = createCanvasLabelEdit(editor)
   const cursorOverride = ref<string | null>(null)

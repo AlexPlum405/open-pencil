@@ -42,4 +42,11 @@ describe('words that fade in as a reply streams', () => {
     if (typeof animated !== 'object' || animated[0] === null) throw new Error('expected an element')
     expect(parsedElement(animated)).toBe(table)
   })
+
+  test('segments CJK text without spaces into individual animated word spans', () => {
+    const [paragraph] = animateWords([['p', {}, '正在重构流式渲染管线']])
+    if (!Array.isArray(paragraph)) throw new Error('expected element node')
+    const spans = paragraph.slice(2).filter((child) => Array.isArray(child) && child[0] === 'span')
+    expect(spans.length).toBeGreaterThan(2)
+  })
 })

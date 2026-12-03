@@ -7,6 +7,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { subagentTranscript } from '@/app/ai/chat/subagents'
 import { toolDisplayName, type ChatMessagePart } from '@/app/ai/chat/tool-calls/display'
 import { chatSubagentTheme } from '@/components/chat/ui'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 
 import ChatSubagentFollowButton from './ChatSubagentFollowButton.vue'
 import { OPEN_SUBAGENT_THREAD } from './context'
@@ -47,7 +48,7 @@ const follow = useSubagentFollow(() => transcript.value)
 <template>
   <div v-if="transcript && names" :class="ui.card()" data-test-id="chat-subagent-card">
     <button type="button" :class="ui.open()" :disabled="!open" @click="open?.(transcript.session)">
-      <icon-lucide-bot
+      <icon-ph-cpu
         :class="ui.icon()"
         :style="transcript.agent ? { color: transcript.agent.color } : undefined"
         aria-hidden="true"
@@ -61,14 +62,10 @@ const follow = useSubagentFollow(() => transcript.value)
         <span :class="ui.activity()">{{ activity ?? (working ? ai.subagentStarting : '') }}</span>
       </span>
       <span :class="ui.state()">
-        <icon-lucide-loader-circle v-if="working" :class="ui.spinner()" aria-hidden="true" />
+        <AppLoader v-if="working" variant="stack-blocks" size="xs" class="text-primary" />
         {{ state }}
       </span>
-      <icon-lucide-chevron-right
-        data-direction="reading"
-        :class="ui.chevron()"
-        aria-hidden="true"
-      />
+      <icon-ph-caret-right data-direction="reading" :class="ui.chevron()" aria-hidden="true" />
     </button>
     <ChatSubagentFollowButton
       v-if="follow.available.value"

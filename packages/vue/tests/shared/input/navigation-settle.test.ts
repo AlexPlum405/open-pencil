@@ -9,6 +9,9 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 
 const PAST_SETTLE_MS = 1000
+const WHEEL_TICK_MS = 40
+const PAST_PAUSE_MS = 90
+const PAST_TAIL_MS = 50
 
 const cleanups: Array<() => void> = []
 
@@ -89,6 +92,28 @@ describe('navigation settle', () => {
     wheel.dispose()
     expect(editor.state.navigation.phase).toBe('zoom')
     pinch.dispose()
+    expect(editor.state.navigation.phase).toBe('idle')
+  })
+
+  test('keeps active phase and generation across consecutive wheel ticks before settling', () => {
+    const editor = makeEditor()
+    const wheel = canvasOf(editor)
+
+    wheel.navigate('zoom', 1)
+    wheel.scheduleAfterPause()
+    const initialGeneration = editor.state.navigation.generation
+    expect(editor.state.navigation.phase).toBe('zoom')
+
+    jest.advanceTimersByTime(WHEEL_TICK_MS)
+    wheel.navigate('zoom', 2)
+    wheel.scheduleAfterPause()
+    expect(editor.state.navigation.phase).toBe('zoom')
+    expect(editor.state.navigation.generation).toBe(initialGeneration)
+
+    jest.advanceTimersByTime(PAST_PAUSE_MS)
+    expect(editor.state.navigation.phase).toBe('settling')
+
+    jest.advanceTimersByTime(PAST_TAIL_MS)
     expect(editor.state.navigation.phase).toBe('idle')
   })
 })

@@ -14,10 +14,12 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { FollowTarget } from '@/app/presence/types'
 import AvatarStack from '@/components/presence/AvatarStack.vue'
+import AvatarUploadControl from '@/components/presence/AvatarUploadControl.vue'
 import PersonAvatar from '@/components/presence/PersonAvatar.vue'
 import PresenceList from '@/components/presence/PresenceList.vue'
 import { isFollowing, type PresencePersonRow } from '@/components/presence/rows'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import presenceAvatarsTheme from '@/theme/collaboration/presence-avatars'
 
@@ -45,6 +47,7 @@ const emit = defineEmits<{
   follow: [target: FollowTarget | null]
   rename: [agentId: string, name: string]
   leave: []
+  updateAvatar: [avatar: string | null]
 }>()
 
 const common = useMessages('common')
@@ -59,6 +62,10 @@ function toggleFollow(clientId: number) {
   const target = personTarget(clientId)
   emit('follow', isFollowing(following, target) ? null : target)
 }
+
+function hasWorkingAgent(person: PresencePersonRow): boolean {
+  return person.agents.some((agent) => agent.status === 'thinking' || agent.status === 'editing')
+}
 </script>
 
 <template>
@@ -70,22 +77,39 @@ function toggleFollow(clientId: number) {
             type="button"
             data-test-id="collab-local-avatar"
             :aria-label="`${person.name || common.you} (${common.youSuffix})`"
-            :class="ui.trigger()"
+            :class="[ui.trigger(), person.agents.length > 0 && rows.length > 1 ? 'me-2' : '']"
           >
-            <PersonAvatar
-              :name="person.name || common.you"
-              :color="person.color"
-              :agent-count="person.agents.length"
-              :voice="person.voice"
-              interactive
-            />
+            <span :class="ui.avatarWrap()">
+              <PersonAvatar
+                :name="person.name || common.you"
+                :color="person.color"
+                :image="person.avatar"
+                :agent-count="0"
+                :voice="person.voice"
+                interactive
+              />
+              <span
+                v-if="connected"
+                data-test-id="collab-live"
+                role="img"
+                :aria-label="messages.connected"
+                :class="ui.live()"
+              />
+            </span>
             <span
-              v-if="connected"
-              data-test-id="collab-live"
-              role="img"
-              :aria-label="messages.connected"
-              :class="ui.live()"
-            />
+              v-if="person.agents.length > 0"
+              data-slot="collab-agent-pill"
+              :class="ui.agentPill()"
+            >
+              <AppLoader
+                v-if="hasWorkingAgent(person)"
+                variant="dot-field"
+                size="xs"
+                class="text-primary"
+              />
+              <icon-ph-sparkle v-else :class="ui.agentIcon()" aria-hidden="true" />
+              <span>{{ person.agents.length }}</span>
+            </span>
           </button>
         </PopoverTrigger>
         <PopoverPortal>
@@ -93,8 +117,16 @@ function toggleFollow(clientId: number) {
             data-test-id="collab-self-menu"
             :class="ui.card()"
             :side-offset="8"
-            align="end"
+            align="start"
           >
+            <div :class="ui.avatarSection()">
+              <AvatarUploadControl
+                :name="person.name || common.you"
+                :color="person.color"
+                :avatar="person.avatar"
+                @update:avatar="emit('updateAvatar', $event)"
+              />
+            </div>
             <PresenceList
               :rows="[person]"
               :following="following"
@@ -131,6 +163,7 @@ function toggleFollow(clientId: number) {
             <PersonAvatar
               :name="person.name"
               :color="person.color"
+              :image="person.avatar"
               :agent-count="person.agents.length"
               :following="isFollowing(following, personTarget(person.clientId))"
               :voice="person.voice"

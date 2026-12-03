@@ -180,9 +180,13 @@ export function createCanvasSurfaceManager({
     return options?.getOverlayObstacles?.() ?? []
   }
 
-  /** Tiles still to render, visible or in the background: the next frame continues them. */
+  /** Tiles or idle shader warm-up still pending: the next frame continues them. */
   function tileWorkPending(renderer: SkiaRenderer): boolean {
-    return renderer.tiledScenePending || renderer.tiledSceneBackgroundPending
+    return (
+      renderer.tiledScenePending ||
+      renderer.tiledSceneBackgroundPending ||
+      renderer.blurWarmUpPending
+    )
   }
 
   function renderNow() {

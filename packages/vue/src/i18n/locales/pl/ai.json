@@ -503,5 +503,20 @@
   "replyTokens": "{input} wej. · {output} wyj.",
   "replyCachedTokens": "{cached} w pamięci podręcznej",
   "skillErrorNoDescription": "Frontmatter pliku SKILL.md nie ma opisu.",
-  "skillErrorNoName": "Frontmatter pliku SKILL.md nie ma nazwy."
+  "skillErrorNoName": "Frontmatter pliku SKILL.md nie ma nazwy.",
+  "chatWorking": "Pracuje…",
+  "thinkingElapsed": "Myśli · {seconds} s",
+  "historyToday": "Dzisiaj",
+  "historyYesterday": "Wczoraj",
+  "historyEarlier": "Wcześniej",
+  "starterHeading": "Spróbuj zapytać",
+  "starterDesignLayout": "Stwórz przejrzystą sekcję otwierającą strony",
+  "starterDesignAudit": "Sprawdź odstępy i hierarchię wizualną",
+  "starterDesignComponents": "Zbuduj wielokrotnego użytku komponent karty",
+  "starterBoardBrainstorm": "Uporządkuj pomysły w grupy karteczek",
+  "starterBoardFlow": "Rozrysuj ścieżkę wdrożenia użytkownika",
+  "starterBoardSummary": "Podsumuj tablicę jako listę zadań",
+  "starterSlidesOutline": "Przygotuj slajd tytułowy i agendę",
+  "starterSlidesPolish": "Popraw typografię i równowagę wizualną",
+  "starterSlidesSummary": "Dodaj slajd końcowy z najważniejszymi wnioskami"
 }

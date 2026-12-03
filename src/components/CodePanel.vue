@@ -395,7 +395,9 @@ watch(
 
 <template>
   <div data-test-id="code-panel-root" class="flex min-h-0 flex-1 flex-col">
-    <header class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+    <header
+      class="flex shrink-0 items-center gap-2 border-b border-border/60 bg-panel-secondary/35 px-3 py-2"
+    >
       <AppSelect
         :model-value="source"
         :options="sourceOptions"
@@ -421,7 +423,7 @@ watch(
         :copied-label="common.copied"
         data-test-id="code-panel-copy-ref"
       >
-        <template #icon><icon-lucide-book-open class="size-3" aria-hidden="true" /></template>
+        <template #icon><icon-ph-book-open class="size-3" aria-hidden="true" /></template>
       </AppCopyButton>
     </header>
 
@@ -434,11 +436,11 @@ watch(
       data-test-id="code-panel-empty"
     >
       <template #icon>
-        <icon-lucide-code class="size-4" />
+        <icon-ph-code class="size-4" />
       </template>
       <template v-if="source === 'design-jsx'" #action>
         <AppButton color="neutral" variant="soft" size="xs" @click="writeJSX">
-          <icon-lucide-pencil class="size-3" />
+          <icon-ph-pencil-simple class="size-3" />
           {{ code.writeJSX }}
         </AppButton>
       </template>
@@ -472,15 +474,26 @@ watch(
 
     <footer
       v-if="!showEmptyState"
-      class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2"
+      class="flex shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-panel-secondary/35 px-3 py-1.5"
     >
       <span
         data-test-id="code-panel-status"
-        class="min-w-0 truncate"
+        class="inline-flex min-w-0 items-center gap-1.5 truncate"
         :data-tone="statusTone"
         :class="statusStyles.text()"
       >
-        {{ readOnly ? code.generatedReadOnly : statusText }}
+        <span
+          class="size-1.5 shrink-0 rounded-full"
+          :class="
+            statusTone === 'error'
+              ? 'bg-error'
+              : statusTone === 'success'
+                ? 'bg-success'
+                : 'bg-muted/60'
+          "
+          aria-hidden="true"
+        />
+        <span class="truncate">{{ readOnly ? code.generatedReadOnly : statusText }}</span>
       </span>
       <div class="flex items-center gap-1">
         <AppButton
@@ -491,7 +504,7 @@ watch(
           data-test-id="code-panel-reset"
           @click="resetDraft"
         >
-          <icon-lucide-rotate-ccw class="size-3" />
+          <icon-ph-arrow-counter-clockwise class="size-3" />
           {{ code.reset }}
         </AppButton>
         <AppCopyButton

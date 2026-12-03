@@ -9,6 +9,7 @@ export function useScrollFollowing(
 ) {
   const following = ref(true)
   let frame: number | undefined
+  let measureFrame: number | undefined
   let userScrolling = false
   const { arrivedState, measure } = useScroll(viewport, {
     onScroll: () => {
@@ -20,6 +21,14 @@ export function useScrollFollowing(
       userScrolling = false
     }
   })
+
+  function scheduleMeasure() {
+    if (measureFrame !== undefined) return
+    measureFrame = requestAnimationFrame(() => {
+      measureFrame = undefined
+      measure()
+    })
+  }
 
   function scheduleFollow() {
     if (!following.value || frame !== undefined) return
@@ -95,8 +104,8 @@ export function useScrollFollowing(
   )
 
   useResizeObserver([viewport, content], () => {
-    scheduleFollow()
-    measure()
+    if (following.value) scheduleFollow()
+    else scheduleMeasure()
   })
   watch(submitted, (value) => {
     if (value) resumeFollowing()
@@ -104,6 +113,7 @@ export function useScrollFollowing(
   watch(viewport, scheduleFollow, { flush: 'post' })
   onScopeDispose(() => {
     if (frame !== undefined) cancelAnimationFrame(frame)
+    if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
   })
 
   return { following, arrivedState, resumeFollowing }

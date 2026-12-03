@@ -27,9 +27,15 @@ function toggle() {
     :label="appPreferences.chat.followAgents ? ai.stopFollowingAgents : ai.followAgents"
     :active="appPreferences.chat.followAgents"
     size="sm"
+    :class="[
+      'transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.94]',
+      appPreferences.chat.followAgents
+        ? 'border-(--panel-pill-border) bg-(--panel-pill-bg) text-surface'
+        : ''
+    ]"
     data-test-id="chat-follow-agents"
     @click="toggle"
   >
-    <icon-lucide-locate-fixed class="size-3.5" />
+    <icon-ph-crosshair-simple class="size-3.5" />
   </IconButton>
 </template>

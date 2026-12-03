@@ -35,9 +35,9 @@ const ui = chatCompactionTheme()
     <div :class="ui.rule()">
       <span :class="ui.line()" aria-hidden="true" />
       <CollapsibleTrigger :class="ui.toggle()">
-        <icon-lucide-shrink :class="ui.icon()" aria-hidden="true" />
+        <icon-ph-arrows-in-line-vertical :class="ui.icon()" aria-hidden="true" />
         <span :class="ui.title()">{{ ai.conversationCompacted }}</span>
-        <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
+        <icon-ph-caret-down :class="ui.chevron()" aria-hidden="true" />
       </CollapsibleTrigger>
       <span :class="ui.line()" aria-hidden="true" />
     </div>

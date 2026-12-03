@@ -30,6 +30,7 @@ const cls = computed(() => inputGroup({ size, disabled }))
     :data-disabled="disabled || undefined"
     :class="cls.root({ class: ui?.root })"
   >
+    <slot name="edge" />
     <div
       v-if="$slots.attachment"
       data-slot="input-group-attachment"

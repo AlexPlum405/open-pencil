@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "マイクを開けません",
   "voiceUnavailableDescription": "別のアプリが使用している可能性があります。別のマイクを選ぶか、そのアプリを閉じてから、もう一度お試しください。",
   "voiceUnsupportedTitle": "ここでは音声通話を利用できません",
-  "voiceUnsupportedDescription": "このブラウザではマイクを使用できません。"
+  "voiceUnsupportedDescription": "このブラウザではマイクを使用できません。",
+  "uploadAvatar": "アバターをアップロード",
+  "changeAvatar": "アバターを変更",
+  "removeAvatar": "削除",
+  "avatarUploadFailed": "その画像を読み込めませんでした。別の画像をお試しください。"
 }

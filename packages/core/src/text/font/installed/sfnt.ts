@@ -19,6 +19,8 @@ export interface FontFileReader {
   size: number
   /** `length` bytes from `position`, or `null` when the file holds fewer. */
   read(position: number, length: number): Promise<Uint8Array<ArrayBuffer> | null>
+  /** Optional batched read of multiple `[position, length]` slices in one round trip. */
+  readBatch?(ranges: readonly [number, number][]): Promise<Array<Uint8Array<ArrayBuffer> | null>>
 }
 
 /** Reads font data already in memory, as a file is read in pieces. */
@@ -41,13 +43,49 @@ const HEAD_SIZE = 64 * 1024
 export function headReader(reader: FontFileReader): FontFileReader {
   const headSize = Math.min(reader.size, HEAD_SIZE)
   let head: Promise<Uint8Array<ArrayBuffer> | null> | null = null
+  const getHead = () => (head ??= reader.read(0, headSize))
   return {
     size: reader.size,
     async read(position, length) {
       if (position + length > headSize) return reader.read(position, length)
-      head ??= reader.read(0, headSize)
-      return (await head)?.slice(position, position + length) ?? null
-    }
+      return (await getHead())?.slice(position, position + length) ?? null
+    },
+    readBatch: reader.readBatch
+      ? async (ranges) => {
+          const results: Array<Uint8Array<ArrayBuffer> | null> = Array.from(
+            { length: ranges.length },
+            () => null
+          )
+          const outsideIndices: number[] = []
+          const outsideRanges: [number, number][] = []
+          let needsHead = false
+          for (const [index, [position, length]] of ranges.entries()) {
+            if (position + length <= headSize) {
+              needsHead = true
+            } else {
+              outsideIndices.push(index)
+              outsideRanges.push([position, length])
+            }
+          }
+          const [headBytes, outsideBytes] = await Promise.all([
+            needsHead ? getHead() : Promise.resolve(null),
+            outsideRanges.length > 0 && reader.readBatch
+              ? reader.readBatch(outsideRanges)
+              : Promise.resolve([])
+          ])
+          if (needsHead) {
+            for (const [index, [position, length]] of ranges.entries()) {
+              if (position + length <= headSize) {
+                results[index] = headBytes?.slice(position, position + length) ?? null
+              }
+            }
+          }
+          for (const [slot, index] of outsideIndices.entries()) {
+            results[index] = outsideBytes[slot] ?? null
+          }
+          return results
+        }
+      : undefined
   }
 }
 
@@ -166,12 +204,15 @@ export async function readTableSubset(
   const view = new DataView(font.buffer)
   view.setUint32(0, 0x00010000)
   view.setUint16(4, tables.length)
+  const slices = reader.readBatch
+    ? await reader.readBatch(placed.map((table): [number, number] => [table.offset, table.length]))
+    : null
   for (const [i, table] of placed.entries()) {
     const record = OFFSET_TABLE_SIZE + i * TABLE_RECORD_SIZE
     for (let c = 0; c < 4; c++) view.setUint8(record + c, table.tag.charCodeAt(c))
     view.setUint32(record + 8, table.at)
     view.setUint32(record + 12, table.length)
-    const bytes = await reader.read(table.offset, table.length)
+    const bytes = slices ? slices[i] : await reader.read(table.offset, table.length)
     if (bytes?.byteLength !== table.length) return null
     font.set(bytes, table.at)
   }

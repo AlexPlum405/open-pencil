@@ -503,5 +503,20 @@
   "replyTokens": "{input} en entrée · {output} en sortie",
   "replyCachedTokens": "{cached} en cache",
   "skillErrorNoDescription": "Le frontmatter de SKILL.md n’a pas de description.",
-  "skillErrorNoName": "Le frontmatter de SKILL.md n’a pas de nom."
+  "skillErrorNoName": "Le frontmatter de SKILL.md n’a pas de nom.",
+  "chatWorking": "En cours…",
+  "thinkingElapsed": "Réflexion · {seconds} s",
+  "historyToday": "Aujourd’hui",
+  "historyYesterday": "Hier",
+  "historyEarlier": "Plus tôt",
+  "starterHeading": "Essayez de demander",
+  "starterDesignLayout": "Créer une section d’en-tête épurée pour une page d’accueil",
+  "starterDesignAudit": "Vérifier les espacements et la hiérarchie visuelle",
+  "starterDesignComponents": "Créer un composant de carte réutilisable",
+  "starterBoardBrainstorm": "Organiser les idées en groupes de notes adhésives",
+  "starterBoardFlow": "Tracer un parcours d’intégration utilisateur",
+  "starterBoardSummary": "Résumer ce tableau en actions concrètes",
+  "starterSlidesOutline": "Créer une diapositive de titre et d’ordre du jour",
+  "starterSlidesPolish": "Améliorer la typographie et l’équilibre visuel",
+  "starterSlidesSummary": "Ajouter une diapositive finale avec les points clés"
 }

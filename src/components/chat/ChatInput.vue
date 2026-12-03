@@ -149,7 +149,7 @@ const selectedProfileName = computed(
         <div
           v-for="(image, index) in images"
           :key="image.previewURL"
-          class="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-canvas p-1.5 shadow-xs"
+          class="um-chip-pop flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-canvas p-1.5 shadow-xs"
         >
           <img
             :src="image.previewURL"
@@ -166,7 +166,7 @@ const selectedProfileName = computed(
             size="xs"
             @click="removeImage(index)"
           >
-            <icon-lucide-x class="size-3" />
+            <icon-ph-x class="size-3" />
           </IconButton>
         </div>
       </div>
@@ -183,10 +183,18 @@ const selectedProfileName = computed(
       <IconButton
         :label="ai.mentionSelection"
         size="sm"
+        class="relative"
         :disabled="disabled || !canMentionSelection"
         @click="composer?.insert(selectionMentions())"
       >
-        <icon-lucide-mouse-pointer-2 class="size-4" />
+        <icon-ph-cursor-click class="size-4" aria-hidden="true" />
+        <span
+          v-if="canMentionSelection && selectedIds.size > 0"
+          class="pointer-events-none absolute -top-0.5 -inset-e-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-surface px-0.5 text-5xs font-semibold text-canvas"
+          aria-hidden="true"
+        >
+          {{ selectedIds.size > 9 ? '9+' : selectedIds.size }}
+        </span>
       </IconButton>
       <IconButton
         :label="ai.attachImages"
@@ -194,7 +202,7 @@ const selectedProfileName = computed(
         :disabled="disabled || images.length >= MAX_IMAGE_ATTACHMENTS"
         @click="openImageDialog()"
       >
-        <icon-lucide-image-plus class="size-4" />
+        <icon-ph-image class="size-4" aria-hidden="true" />
       </IconButton>
     </template>
     <template #model>

@@ -49,6 +49,7 @@ function createMobileHudContext() {
       {
         name: collabState.value.localName,
         color: collabState.value.localColor,
+        avatar: collabState.value.localAvatar,
         agents: own ? presenceOf(own).agents.value : []
       },
       collabPeers.value,

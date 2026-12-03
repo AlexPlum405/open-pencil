@@ -107,6 +107,24 @@ pub fn family_files(family: &str, extra: impl IntoIterator<Item = PathBuf>) -> V
             .family_by_name(family)
             .map(|family| family.fonts().iter().filter_map(font_path).collect())
             .unwrap_or_default();
+        if paths.is_empty() && !family.is_empty() {
+            let prefix_space = format!("{} ", family.to_lowercase());
+            let prefix_dash = format!("{}-", family.to_lowercase());
+            let matched: Vec<String> = catalog
+                .collection
+                .family_names()
+                .filter(|name| {
+                    let lower = name.to_lowercase();
+                    lower.starts_with(&prefix_space) || lower.starts_with(&prefix_dash)
+                })
+                .map(String::from)
+                .collect();
+            for name in matched {
+                if let Some(found) = catalog.collection.family_by_name(&name) {
+                    paths.extend(found.fonts().iter().filter_map(font_path));
+                }
+            }
+        }
         paths.extend(extra);
         list(catalog, paths)
     })

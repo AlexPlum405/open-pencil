@@ -3,11 +3,11 @@ import { focusStyles } from '@open-pencil/theme'
 const switchTheme = {
   slots: {
     root: [
-      'relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-border bg-panel-field transition-colors hover:border-muted data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[disabled]:cursor-default data-[disabled]:opacity-50',
+      'um-ink-switch relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-border bg-panel-field transition-colors hover:border-muted data-[state=checked]:border-accent data-[disabled]:cursor-default data-[disabled]:opacity-50',
       focusStyles.ring
     ],
     thumb:
-      'pointer-events-none block rounded-full bg-muted shadow-sm transition-transform data-[state=checked]:bg-white'
+      'um-ink-switch-thumb relative z-10 pointer-events-none block rounded-full bg-muted shadow-sm data-[state=checked]:bg-white'
   },
   variants: {
     size: {

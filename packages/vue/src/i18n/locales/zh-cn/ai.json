@@ -503,5 +503,20 @@
   "replyTokens": "输入 {input} · 输出 {output}",
   "replyCachedTokens": "缓存 {cached}",
   "skillErrorNoDescription": "SKILL.md 的 frontmatter 中没有描述。",
-  "skillErrorNoName": "SKILL.md 的 frontmatter 中没有名称。"
+  "skillErrorNoName": "SKILL.md 的 frontmatter 中没有名称。",
+  "chatWorking": "处理中…",
+  "thinkingElapsed": "思考中 · {seconds} 秒",
+  "historyToday": "今天",
+  "historyYesterday": "昨天",
+  "historyEarlier": "更早",
+  "starterHeading": "试试这样问",
+  "starterDesignLayout": "设计一个清爽的落地页首屏区域",
+  "starterDesignAudit": "检查当前页面的间距与视觉层级",
+  "starterDesignComponents": "创建一个可复用的卡片组件",
+  "starterBoardBrainstorm": "把想法整理成便签分组集群",
+  "starterBoardFlow": "梳理一套新用户引导流程图",
+  "starterBoardSummary": "把当前白板内容汇总为行动清单",
+  "starterSlidesOutline": "起草一份简洁的封面与议程页",
+  "starterSlidesPolish": "优化这页幻灯片的排版与视觉平衡",
+  "starterSlidesSummary": "添加一页核心结论收尾幻灯片"
 }

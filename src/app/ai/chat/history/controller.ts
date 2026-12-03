@@ -187,13 +187,22 @@ export function createConversationHistory<TChat extends HistoryChat>(
     await refresh()
   }
 
+  function hasConversationContent(conversation: Conversation): boolean {
+    return (
+      (session.chat?.messages.length ?? 0) > 0 ||
+      conversation.messages.length > 0 ||
+      conversation.titleSource !== 'fallback'
+    )
+  }
+
   function isIdentityChange(editor: ChatDocumentEditor, documentId: string) {
     return (
       owner?.deref() === editor &&
       ownerRecoveryId === editor.getRecoveryId() &&
-      current.value &&
+      current.value !== null &&
       !readOnly.value &&
-      current.value.documentId !== documentId
+      current.value.documentId !== documentId &&
+      hasConversationContent(current.value)
     )
   }
 
@@ -217,7 +226,11 @@ export function createConversationHistory<TChat extends HistoryChat>(
     }
     await parkCurrent()
     const id = await store.getSelected(documentId)
-    const conversation = id ? await store.read(id) : null
+    let conversation = id ? await store.read(id) : null
+    if (!conversation || conversation.documentId !== documentId) {
+      const latest = (await store.list(documentId)).at(0)
+      conversation = latest ? await store.read(latest.id) : null
+    }
     if (conversation?.documentId === documentId) {
       await activate(conversation, await takeParked(conversation.id))
     } else await createDraft()
@@ -398,6 +411,33 @@ export function createConversationHistory<TChat extends HistoryChat>(
     })
   }
 
+  /** Clears ownership when an untouched tab is reused to open a different document. */
+  function forgetEditor(editor: ChatDocumentEditor): void {
+    if (owner?.deref() === editor) {
+      owner = null
+      ownerRecoveryId = null
+    }
+  }
+
+  /** Flushes and detaches conversations owned by a tab that is about to close. */
+  function closeEditor(editor: ChatDocumentEditor): Promise<void> {
+    return serialize(async () => {
+      if (owner?.deref() === editor) {
+        await flush().catch(() => undefined)
+        await detach().catch(() => undefined)
+        owner = null
+        ownerRecoveryId = null
+        current.value = null
+        messages.value = []
+      }
+      for (const [conversationId, entry] of parked) {
+        if (entry.editor !== editor) continue
+        parked.delete(conversationId)
+        await session.discard(conversationId).catch(() => undefined)
+      }
+    })
+  }
+
   return {
     current,
     messages,
@@ -409,6 +449,8 @@ export function createConversationHistory<TChat extends HistoryChat>(
     busy,
     storageError,
     initialize,
+    forgetEditor,
+    closeEditor,
     dispose,
     ensureChat,
     /** The chat showing the current conversation, including one that kept running away from it. */

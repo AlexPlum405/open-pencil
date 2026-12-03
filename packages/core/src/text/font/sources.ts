@@ -20,6 +20,12 @@ export interface FontFamilyOption {
 export interface DownloadedFontCache {
   read(family: string, style: string, characters?: string): Promise<ArrayBuffer | null>
   write(family: string, style: string, data: ArrayBuffer, characters?: string): Promise<void>
+  /** Reads a cached face along with whether it came from a whole-face entry rather than a cut subset. */
+  readFace?(
+    family: string,
+    style: string,
+    characters?: string
+  ): Promise<{ data: ArrayBuffer; whole: boolean } | null>
 }
 
 export type HostFontLoader = (family: string, style: string) => Promise<ArrayBuffer | null>

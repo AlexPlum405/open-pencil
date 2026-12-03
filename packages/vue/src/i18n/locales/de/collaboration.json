@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "Mikrofon kann nicht geöffnet werden",
   "voiceUnavailableDescription": "Eine andere App verwendet es möglicherweise. Wähle ein anderes Mikrofon oder schließe diese App und versuche es erneut.",
   "voiceUnsupportedTitle": "Sprachanrufe sind hier nicht verfügbar",
-  "voiceUnsupportedDescription": "Dieser Browser kann kein Mikrofon verwenden."
+  "voiceUnsupportedDescription": "Dieser Browser kann kein Mikrofon verwenden.",
+  "uploadAvatar": "Avatar hochladen",
+  "changeAvatar": "Avatar ändern",
+  "removeAvatar": "Entfernen",
+  "avatarUploadFailed": "Das Bild konnte nicht gelesen werden. Bitte versuche eine andere Datei."
 }

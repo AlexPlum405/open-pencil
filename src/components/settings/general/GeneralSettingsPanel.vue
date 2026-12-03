@@ -24,6 +24,7 @@ import { WINDOW_FRAME_CHOOSABLE, windowFramePreference } from '@/app/shell/title
 import CredentialSettingsSection from '@/components/settings/credentials/CredentialSettingsSection.vue'
 import AccentColorPicker from '@/components/settings/general/AccentColorPicker.vue'
 import CollaborationNameSection from '@/components/settings/general/CollaborationNameSection.vue'
+import NetworkProxySection from '@/components/settings/general/NetworkProxySection.vue'
 import SupportSettingsSection from '@/components/settings/general/SupportSettingsSection.vue'
 import UpdatesSettingsSection from '@/components/settings/general/UpdatesSettingsSection.vue'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -233,6 +234,8 @@ const interfaceScaleOptions = computed(() => {
         </SettingsRow>
       </SettingsGroup>
     </SettingsSection>
+
+    <NetworkProxySection />
 
     <UpdatesSettingsSection />
 

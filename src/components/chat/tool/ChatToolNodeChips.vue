@@ -22,7 +22,7 @@ const { nodes, show } = useToolNodes(() => ids)
       :aria-label="ai.showNodeOnCanvas({ name: node.label })"
       @click="void show(node.id)"
     >
-      <icon-lucide-crosshair :class="ui.icon()" aria-hidden="true" />
+      <icon-ph-crosshair-simple :class="ui.icon()" aria-hidden="true" />
       <span :class="ui.label()">{{ node.label }}</span>
     </button>
   </div>

@@ -17,6 +17,6 @@ const ai = useMessages('ai')
     data-test-id="chat-subagent-follow"
     @click.stop="emit('toggle')"
   >
-    <icon-lucide-locate-fixed class="size-3.5" />
+    <icon-ph-crosshair-simple class="size-3.5" />
   </IconButton>
 </template>

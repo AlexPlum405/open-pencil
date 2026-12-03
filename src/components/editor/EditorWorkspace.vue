@@ -39,6 +39,7 @@ import VariablesDialog from '@/components/variables/VariablesDialog.vue'
 import splitterTheme from '@/theme/splitter'
 
 import WorkspacePill from './WorkspacePill.vue'
+import ZoomDropdown from './ZoomDropdown.vue'
 
 const showChrome = appRuntimeConfig.showChrome
 /**
@@ -67,14 +68,17 @@ const sidebarMinimum = computed(() =>
     ? Math.min(MAX_SCALED_SIDEBAR_PERCENT, (remToPx(MIN_SIDEBAR_REM) * 100) / workspaceWidth.value)
     : 10
 )
-const sidebarMaximum = computed(() => (interfaceScale.value > 1 ? MAX_SCALED_SIDEBAR_PERCENT : 30))
+const leftSidebarMaximum = computed(() =>
+  interfaceScale.value > 1 ? MAX_SCALED_SIDEBAR_PERCENT : 30
+)
+const rightSidebarMaximum = computed(() => (interfaceScale.value > 1 ? 45 : 42))
 // Constraints may temporarily widen either sidebar without changing the user's preference.
 const preferredLayout = ref(loadEditorLayout())
 const leftSize = computed(() =>
-  clamp(preferredLayout.value[0], sidebarMinimum.value, sidebarMaximum.value)
+  clamp(preferredLayout.value[0], sidebarMinimum.value, leftSidebarMaximum.value)
 )
 const rightSize = computed(() =>
-  clamp(preferredLayout.value[2], sidebarMinimum.value, sidebarMaximum.value)
+  clamp(preferredLayout.value[2], sidebarMinimum.value, rightSidebarMaximum.value)
 )
 let displayedLayout: number[] = []
 let resizing: { sidebar: 0 | 2; startSize: number } | undefined
@@ -160,7 +164,7 @@ const { pending: roomPending } = useRoomActions()
         :order="0"
         :default-size="leftSize"
         :min-size="sidebarMinimum"
-        :max-size="sidebarMaximum"
+        :max-size="leftSidebarMaximum"
         class="flex"
       >
         <LayersPanel />
@@ -239,11 +243,14 @@ const { pending: roomPending } = useRoomActions()
         :order="2"
         :default-size="rightSize"
         :min-size="sidebarMinimum"
-        :max-size="sidebarMaximum"
-        class="flex flex-col"
+        :max-size="rightSidebarMaximum"
+        class="flex flex-col bg-panel"
       >
-        <div class="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1.5">
+        <div
+          class="flex h-10 shrink-0 items-center gap-1.5 border-s border-b border-border/65 bg-panel px-2.5"
+        >
           <CollabPanel class="min-w-0 flex-1" />
+          <ZoomDropdown />
           <PresentButton />
           <IconButton
             :label="
@@ -254,9 +261,10 @@ const { pending: roomPending } = useRoomActions()
             data-test-id="editor-start-preview"
             toggle
             :active="previewing"
+            class="h-7 w-7 rounded-md border border-(--surface-control-border) bg-(--surface-control-bg) shadow-(--surface-control-shadow) transition-[background-color,border-color,color,transform] duration-150 hover:border-(--surface-control-hover-border) hover:bg-(--surface-control-hover-bg) active:scale-[0.97]"
             @click="store.togglePlay()"
           >
-            <icon-lucide-play class="size-3.5" />
+            <icon-ph-play class="size-3.5" />
           </IconButton>
         </div>
         <PropertiesPanel />

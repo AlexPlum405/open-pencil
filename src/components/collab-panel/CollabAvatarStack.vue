@@ -15,5 +15,6 @@ const collab = useCollabPanelContext()
     @follow="collab.follow"
     @rename="collab.renameLocalAgent"
     @leave="collab.disconnect"
+    @update-avatar="collab.setLocalAvatar"
   />
 </template>

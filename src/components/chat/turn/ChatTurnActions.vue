@@ -7,6 +7,7 @@ import type { ReplyUsage } from '@/app/ai/chat/metadata'
 import { tokenUsageDisplay } from '@/app/ai/chat/preferences'
 import { turnEdits } from '@/app/ai/reply/turns'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 
 import { chatReplyTheme } from '../ui'
 import { usageParts } from './usage'
@@ -47,71 +48,76 @@ const ui = chatReplyTheme()
 const inlineUsage = computed(() =>
   usage && tokenUsageDisplay.value === 'always' ? usageParts(ai.value, usage) : null
 )
+const inlineUsageSummary = computed(() => inlineUsage.value?.join(' · ') ?? '')
 </script>
 
 <template>
   <div
     v-if="stopped || partlyUndone || revertable || reverted || canRegenerate || inlineUsage"
-    class="flex flex-wrap items-center gap-1"
+    class="flex min-w-0 flex-1 items-center gap-1"
     data-slot="chat-turn-actions"
   >
-    <span
-      v-if="stopped"
-      class="inline-flex items-center gap-1 px-2 text-2xs text-muted"
-      data-slot="chat-turn-stopped"
-    >
-      <icon-lucide-circle-stop class="size-3" aria-hidden="true" />
-      {{ ai.turnStopped }}
-    </span>
-    <!-- What is undone shows whether or not Redo can still bring it back. -->
-    <span
-      v-if="partlyUndone"
-      class="inline-flex items-center gap-1 px-2 text-2xs text-muted"
-      data-slot="chat-turn-undone"
-    >
-      <icon-lucide-undo-2 class="size-3" aria-hidden="true" />
-      {{ ai.turnPartlyUndone({ undone, total: edits }) }}
-    </span>
-    <span
-      v-else-if="reverted"
-      class="inline-flex items-center gap-1 px-2 text-2xs text-muted"
-      data-slot="chat-turn-reverted"
-    >
-      <icon-lucide-undo-2 class="size-3" aria-hidden="true" />
-      {{ ai.turnReverted }}
-    </span>
-    <AppButton
-      v-if="restorable"
-      size="xs"
-      variant="ghost"
-      data-test-id="chat-restore-turn"
-      @click="emit('restore')"
-    >
-      <template #leading><icon-lucide-redo-2 aria-hidden="true" /></template>
-      {{ ai.restoreTurn }}
-    </AppButton>
-    <AppButton
-      v-if="revertable"
-      size="xs"
-      variant="ghost"
-      data-test-id="chat-revert-turn"
-      @click="emit('revert')"
-    >
-      <template #leading><icon-lucide-undo-2 aria-hidden="true" /></template>
-      {{ ai.revertTurn }}
-    </AppButton>
-    <AppButton
-      v-if="canRegenerate"
-      size="xs"
-      variant="ghost"
-      data-test-id="chat-regenerate"
-      @click="emit('regenerate')"
-    >
-      <template #leading><icon-lucide-refresh-cw aria-hidden="true" /></template>
-      {{ empty ? ai.retryRequest : revertable ? ai.revertAndRegenerate : ai.regenerate }}
-    </AppButton>
-    <span v-if="inlineUsage" :class="ui.usage()" data-slot="chat-turn-usage">
-      <span v-for="part in inlineUsage" :key="part">{{ part }}</span>
-    </span>
+    <div class="flex shrink-0 items-center gap-0.5">
+      <span
+        v-if="stopped"
+        class="inline-flex items-center gap-1 px-1.5 text-2xs text-muted"
+        data-slot="chat-turn-stopped"
+      >
+        <icon-ph-stop-circle class="size-3" aria-hidden="true" />
+        {{ ai.turnStopped }}
+      </span>
+      <!-- What is undone shows whether or not Redo can still bring it back. -->
+      <span
+        v-if="partlyUndone"
+        class="inline-flex items-center gap-1 px-1.5 text-2xs text-muted"
+        data-slot="chat-turn-undone"
+      >
+        <icon-ph-arrow-u-up-left class="size-3" aria-hidden="true" />
+        {{ ai.turnPartlyUndone({ undone, total: edits }) }}
+      </span>
+      <span
+        v-else-if="reverted"
+        class="inline-flex items-center gap-1 px-1.5 text-2xs text-muted"
+        data-slot="chat-turn-reverted"
+      >
+        <icon-ph-arrow-u-up-left class="size-3" aria-hidden="true" />
+        {{ ai.turnReverted }}
+      </span>
+      <AppButton
+        v-if="restorable"
+        size="xs"
+        variant="ghost"
+        data-test-id="chat-restore-turn"
+        @click="emit('restore')"
+      >
+        <template #leading><icon-ph-arrow-u-up-right aria-hidden="true" /></template>
+        {{ ai.restoreTurn }}
+      </AppButton>
+      <AppButton
+        v-if="revertable"
+        size="xs"
+        variant="ghost"
+        data-test-id="chat-revert-turn"
+        @click="emit('revert')"
+      >
+        <template #leading><icon-ph-arrow-u-up-left aria-hidden="true" /></template>
+        {{ ai.revertTurn }}
+      </AppButton>
+      <AppButton
+        v-if="canRegenerate"
+        size="xs"
+        variant="ghost"
+        data-test-id="chat-regenerate"
+        @click="emit('regenerate')"
+      >
+        <template #leading><icon-ph-arrow-clockwise aria-hidden="true" /></template>
+        {{ empty ? ai.retryRequest : revertable ? ai.revertAndRegenerate : ai.regenerate }}
+      </AppButton>
+    </div>
+    <Tip v-if="inlineUsage" :label="inlineUsageSummary">
+      <span :class="ui.usage()" data-slot="chat-turn-usage">
+        <span class="truncate">{{ inlineUsageSummary }}</span>
+      </span>
+    </Tip>
   </div>
 </template>

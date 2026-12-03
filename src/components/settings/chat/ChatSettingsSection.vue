@@ -5,6 +5,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import {
   changePreviewSize,
+  chatAnimationStyle,
   compactAutomatically,
   maxAgentSteps,
   reasoningDisplay,
@@ -48,12 +49,31 @@ const previewOptions = computed(() => [
   { value: 'medium' as const, label: ai.value.changePreviewMedium },
   { value: 'large' as const, label: ai.value.changePreviewLarge }
 ])
+const animationStyleOptions = computed(() => [
+  { value: 'restrained' as const, label: settings.value.chatAnimationRestrained },
+  { value: 'expressive' as const, label: settings.value.chatAnimationExpressive }
+])
 </script>
 
 <template>
   <SettingsSection>
     <template #title>{{ ai.chatSettings }}</template>
     <SettingsGroup>
+      <SettingsRow
+        :label="settings.chatAnimationStyle"
+        :description="settings.chatAnimationStyleHint"
+        :modified="chatAnimationStyle !== defaults.animationStyle"
+        class="max-sm:flex-col max-sm:items-stretch"
+        @reset="chatAnimationStyle = defaults.animationStyle"
+      >
+        <AppSelect
+          v-model="chatAnimationStyle"
+          :label="settings.chatAnimationStyle"
+          :options="animationStyleOptions"
+          :ui="settingsSelectUI"
+          data-test-id="settings-chat-animation-style"
+        />
+      </SettingsRow>
       <SettingsRow
         :label="ai.reasoningDisplay"
         :modified="reasoningDisplay !== defaults.reasoningDisplay"

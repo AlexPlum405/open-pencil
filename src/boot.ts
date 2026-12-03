@@ -18,6 +18,7 @@ import { announceViteReloads } from '@/app/shell/reload/vite'
 import { observeBootErrors } from '@/app/shell/support/boot'
 import { reportBootFailure } from '@/app/shell/support/gate'
 import { toast } from '@/app/shell/ui'
+import { syncNetworkProxy } from '@/app/tauri/proxy'
 import { IS_TAURI } from '@/constants'
 
 import App from './App.vue'
@@ -32,6 +33,7 @@ export async function boot(): Promise<void> {
   registerInterfaceFont()
   if (IS_TAURI) {
     installNativeFigArchives()
+    void syncNetworkProxy()
   }
   announceViteReloads()
   preloadCanvasKit()

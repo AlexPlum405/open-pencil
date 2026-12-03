@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { uniq } from 'es-toolkit'
+import { limitAsync } from 'es-toolkit/promise'
 
 import {
   type FontFileReader,
@@ -12,6 +13,9 @@ import {
   type SfntFace
 } from '@open-pencil/core/text'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
+
+/** Caps concurrent system font IPC reads so startup enumeration does not starve document loading. */
+const SYSTEM_FONT_READ_CONCURRENCY = 16
 
 /** A font file the platform lists, as `desktop/src/fonts/catalog.rs` lists it. */
 interface FontFile {
@@ -36,6 +40,8 @@ interface FileFaces {
 let fileFaces = new Map<string, Promise<FileFaces>>()
 /** The faces of every file the platform lists, once all were read. */
 let everyFace: Promise<SystemFace[]> | null = null
+/** Resolved snapshot of `everyFace`, consulted without blocking on an in-flight full-disk scan. */
+let resolvedEveryFace: SystemFace[] | null = null
 
 async function readRanges(
   path: string,
@@ -45,7 +51,7 @@ async function readRanges(
   return data ? new Uint8Array(data) : null
 }
 
-/** Reads a listed file over IPC, its first 64 KiB in one read (`headReader`). */
+/** Reads a listed file over IPC, its first 64 KiB in one read (`headReader`) and tables batched. */
 function fileReader(file: FontFile, failed: () => void): FontFileReader {
   return headReader({
     size: file.size,
@@ -56,6 +62,34 @@ function fileReader(file: FontFile, failed: () => void): FontFileReader {
       if (bytes?.byteLength === length) return bytes
       failed()
       return null
+    },
+    async readBatch(ranges) {
+      const results: Array<Uint8Array<ArrayBuffer> | null> = Array.from(
+        { length: ranges.length },
+        () => null
+      )
+      const validIndices: number[] = []
+      const validRanges: [number, number][] = []
+      let expectedBytes = 0
+      for (const [index, [position, length]] of ranges.entries()) {
+        if (position + length > file.size) continue
+        validIndices.push(index)
+        validRanges.push([position, length])
+        expectedBytes += length
+      }
+      if (validRanges.length === 0) return results
+      const combined = await readRanges(file.path, validRanges)
+      if (combined?.byteLength !== expectedBytes) {
+        failed()
+        return results
+      }
+      let offset = 0
+      for (const [slot, index] of validIndices.entries()) {
+        const [, length] = validRanges[slot]
+        results[index] = combined.subarray(offset, offset + length)
+        offset += length
+      }
+      return results
     }
   })
 }
@@ -78,7 +112,7 @@ function facesOf(file: FontFile): Promise<FileFaces> {
 }
 
 async function filesFaces(files: readonly FontFile[]): Promise<FileFaces> {
-  const read = await Promise.all(files.map(facesOf))
+  const read = await Promise.all(files.map(limitAsync(facesOf, SYSTEM_FONT_READ_CONCURRENCY)))
   return { faces: read.flatMap((file) => file.faces), failed: read.some((file) => file.failed) }
 }
 
@@ -88,11 +122,19 @@ function allFaces(): Promise<SystemFace[]> {
     const read: Promise<SystemFace[]> = invoke<FontFile[]>('font_files')
       .then(filesFaces)
       .then((listed) => {
-        if (listed.failed && everyFace === read) everyFace = null
+        if (listed.failed && everyFace === read) {
+          everyFace = null
+          resolvedEveryFace = null
+        } else if (everyFace === read) {
+          resolvedEveryFace = listed.faces
+        }
         return listed.faces
       })
     void read.catch(() => {
-      if (everyFace === read) everyFace = null
+      if (everyFace === read) {
+        everyFace = null
+        resolvedEveryFace = null
+      }
     })
     everyFace = read
   }
@@ -117,6 +159,7 @@ async function readFace({ file, face }: SystemFace['handle']) {
 export function forgetSystemFaces(): void {
   fileFaces = new Map()
   everyFace = null
+  resolvedEveryFace = null
 }
 
 /** The installed families for the font picker, read from every file the platform lists. */
@@ -126,13 +169,14 @@ export async function listSystemFonts(): Promise<HostFontFamily[]> {
 
 /**
  * The data of an installed face, as every host picks one (`loadInstalledFace`): among the faces
- * of the files the platform lists under the family first, and, only when none is it, among
- * every listed file's, where a face listed under another family whose font names it is found.
+ * of the files the platform lists under the family first, and when already enumerated in memory,
+ * among every listed file's without stalling document opening on a full-system font scan.
  */
 export async function loadSystemFont(
   family: string,
   style = 'Regular'
 ): Promise<ArrayBuffer | null> {
   const listed = await loadInstalledFace(await familyFaces(family), family, style, readFace)
-  return listed ?? loadInstalledFace(await allFaces(), family, style, readFace)
+  if (listed || !resolvedEveryFace) return listed
+  return loadInstalledFace(resolvedEveryFace, family, style, readFace)
 }

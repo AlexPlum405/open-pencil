@@ -38,6 +38,7 @@ export function useCollab() {
       // A room may know this tab by another name, such as a Cloud account's.
       localName: room?.identity.name.value ?? identity.name.value,
       localColor: room?.identity.color ?? identity.color,
+      localAvatar: identity.avatar.value,
       hasChosenName: identity.hasChosenName.value
     }
   })
@@ -85,6 +86,7 @@ export function useCollab() {
       if (store) dismissLeftRoomNote(store)
     },
     setLocalName: identity.setName,
+    setLocalAvatar: identity.setAvatar,
     follow: followTarget,
     followPeer: (clientId: number | null) =>
       followTarget(clientId === null ? null : { kind: 'person', clientId })

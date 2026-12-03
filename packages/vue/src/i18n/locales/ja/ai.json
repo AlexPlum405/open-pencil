@@ -503,5 +503,20 @@
   "replyTokens": "入力 {input} · 出力 {output}",
   "replyCachedTokens": "キャッシュ {cached}",
   "skillErrorNoDescription": "SKILL.md のフロントマターに説明がありません。",
-  "skillErrorNoName": "SKILL.md のフロントマターに名前がありません。"
+  "skillErrorNoName": "SKILL.md のフロントマターに名前がありません。",
+  "chatWorking": "処理中…",
+  "thinkingElapsed": "思考中 · {seconds}秒",
+  "historyToday": "今日",
+  "historyYesterday": "昨日",
+  "historyEarlier": "それ以前",
+  "starterHeading": "まずは試してみる",
+  "starterDesignLayout": "すっきりしたランディングページのヒーロー領域を作成",
+  "starterDesignAudit": "余白と視覚的な階層を見直す",
+  "starterDesignComponents": "再利用できるカードコンポーネントを作成",
+  "starterBoardBrainstorm": "アイデアを付箋のグループに整理",
+  "starterBoardFlow": "オンボーディングの導線を図解",
+  "starterBoardSummary": "ボードの内容をアクション項目にまとめる",
+  "starterSlidesOutline": "簡潔なタイトルとアジェンダのスライドを作成",
+  "starterSlidesPolish": "文字組みと視覚的なバランスを整える",
+  "starterSlidesSummary": "要点をまとめた締めくくりスライドを追加"
 }

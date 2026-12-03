@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "Nie można otworzyć mikrofonu",
   "voiceUnavailableDescription": "Może go używać inna aplikacja. Wybierz inny mikrofon lub zamknij tę aplikację, a następnie spróbuj ponownie.",
   "voiceUnsupportedTitle": "Rozmowy głosowe nie są tu dostępne",
-  "voiceUnsupportedDescription": "Ta przeglądarka nie może używać mikrofonu."
+  "voiceUnsupportedDescription": "Ta przeglądarka nie może używać mikrofonu.",
+  "uploadAvatar": "Prześlij awatar",
+  "changeAvatar": "Zmień awatar",
+  "removeAvatar": "Usuń",
+  "avatarUploadFailed": "Nie udało się odczytać tego obrazu. Spróbuj wybrać inny plik."
 }

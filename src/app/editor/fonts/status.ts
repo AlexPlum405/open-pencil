@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import { DocumentFontUses, fontManager, fontResolver } from '@open-pencil/core/text'
@@ -19,13 +19,34 @@ export function useDocumentFontStatus() {
   // a page of tens of thousands of layers again.
   let uses = new DocumentFontUses(editor.graph, editor.state.currentPageId)
 
+  let pendingRebuildFrame: number | null = null
+  const cancelPendingRebuild = () => {
+    if (pendingRebuildFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(pendingRebuildFrame)
+    }
+    pendingRebuildFrame = null
+  }
   const refresh = () => {
     revision.value++
   }
   const rebuild = () => {
+    cancelPendingRebuild()
     uses = new DocumentFontUses(editor.graph, editor.state.currentPageId)
     refresh()
   }
+  const scheduleRebuild = () => {
+    if (typeof requestAnimationFrame !== 'function') {
+      rebuild()
+      return
+    }
+    cancelPendingRebuild()
+    pendingRebuildFrame = requestAnimationFrame(() => {
+      pendingRebuildFrame = null
+      uses = new DocumentFontUses(editor.graph, editor.state.currentPageId)
+      refresh()
+    })
+  }
+  onScopeDispose(cancelPendingRebuild)
   const updateNode = (nodeId: string) => {
     uses.update(nodeId)
     refresh()
@@ -35,7 +56,7 @@ export function useDocumentFontStatus() {
   // Fonts a paste or script loads reach no resolver, so their arrival refreshes the status too.
   useEditorEvent('font:loaded', refresh)
   useEditorEvent('graph:replaced', rebuild)
-  useEditorEvent('page:changed', rebuild)
+  useEditorEvent('page:changed', scheduleRebuild)
   useEditorEvent('node:created', (node) => updateNode(node.id))
   useEditorEvent('node:updated', updateNode)
   useEditorEvent('node:reparented', updateNode)

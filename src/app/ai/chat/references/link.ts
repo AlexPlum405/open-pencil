@@ -103,6 +103,7 @@ function attribute(value: string): string {
  * component, so other links keep the renderer's own handling and its safety prompt.
  */
 export function referenceComponents(markdown: string): string {
+  if (!markdown.includes(SCHEME)) return markdown
   let result = ''
   let at = 0
   for (const { reference, start, end } of findReferences(markdown)) {

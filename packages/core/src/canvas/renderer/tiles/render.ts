@@ -13,9 +13,15 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import type { CachedTile } from './cache'
 import type { TileCostModel } from './cost'
-import { TILE_DEVICE_SIZE, type TileKey, type TileWorldBounds, tileWorldBounds } from './geometry'
+import {
+  TILE_DEVICE_SIZE,
+  type TileKey,
+  tileKeyString,
+  type TileWorldBounds,
+  tileWorldBounds
+} from './geometry'
 import type { TileJobResult } from './scheduler'
-import { makeTileSurface, type TileSurfacePool } from './surface-pool'
+import type { TileSurfacePool } from './surface-pool'
 
 /** The most device pixels a tile renders around itself for the backdrop effects drawn in it. */
 const MAX_BACKDROP_MARGIN = 512
@@ -32,20 +38,33 @@ export interface TileRegion {
  * What `key`'s tile draws. Glass and background blur read the canvas around what they draw, so
  * a tile they draw into also renders the chunks within their reach of it, and keeps the middle.
  */
-export function tileRegion(index: RenderChunkIndex, key: TileKey): TileRegion {
+export function tileRegion(
+  index: RenderChunkIndex,
+  key: TileKey,
+  regionCache?: Map<string, TileRegion>
+): TileRegion {
+  const cacheKey = regionCache ? tileKeyString(key) : ''
+  const cached = regionCache?.get(cacheKey)
+  if (cached) return cached
   const bounds = tileWorldBounds(key)
   const chunks = index.search(bounds)
   const reach = chunks.reduce((farthest, chunk) => Math.max(farthest, chunk.backdropReach), 0)
-  if (reach === 0) return { bounds, margin: 0, chunks }
-  const margin = Math.min(MAX_BACKDROP_MARGIN, Math.ceil(reach * key.level))
-  const extra = margin / key.level
-  const region = {
-    minX: bounds.minX - extra,
-    minY: bounds.minY - extra,
-    maxX: bounds.maxX + extra,
-    maxY: bounds.maxY + extra
+  let result: TileRegion
+  if (reach === 0) {
+    result = { bounds, margin: 0, chunks }
+  } else {
+    const margin = Math.min(MAX_BACKDROP_MARGIN, Math.ceil(reach * key.level))
+    const extra = margin / key.level
+    const region = {
+      minX: bounds.minX - extra,
+      minY: bounds.minY - extra,
+      maxX: bounds.maxX + extra,
+      maxY: bounds.maxY + extra
+    }
+    result = { bounds: region, margin, chunks: index.search(region) }
   }
-  return { bounds: region, margin, chunks: index.search(region) }
+  regionCache?.set(cacheKey, result)
+  return result
 }
 
 export interface RenderedTile {
@@ -78,16 +97,17 @@ export function renderTile(
   index: RenderChunkIndex,
   key: TileKey,
   pictureCache: RenderChunkPictureCache,
-  surfacePool: TileSurfacePool
+  surfacePool: TileSurfacePool,
+  regionCache?: Map<string, TileRegion>
 ): RenderedTile | null {
   const startedAt = rendererNow()
-  const { bounds, margin, chunks } = tileRegion(index, key)
+  const { bounds, margin, chunks } = tileRegion(index, key, regionCache)
   if (chunks.length === 0) return emptyTile(key, rendererNow() - startedAt)
   const allocationStartedAt = rendererNow()
-  const surface =
-    margin > 0
-      ? makeTileSurface(renderer, TILE_DEVICE_SIZE + 2 * margin)
-      : surfacePool.acquire(renderer)
+  const surface = surfacePool.acquire(
+    renderer,
+    margin > 0 ? TILE_DEVICE_SIZE + 2 * margin : TILE_DEVICE_SIZE
+  )
   if (!surface) return null
   const allocationMs = rendererNow() - allocationStartedAt
   const canvas = surface.getCanvas()
@@ -151,8 +171,7 @@ export function renderTile(
   } finally {
     canvas.restore()
     renderer.images.detailScale = previousDetail
-    if (margin > 0) surface.dispose()
-    else surfacePool.release(surface)
+    surfacePool.release(surface)
   }
 }
 
@@ -263,8 +282,12 @@ export function deleteRenderedTile(tile: RenderedTile): void {
   tile.image?.delete()
 }
 
-export function tileChunks(index: RenderChunkIndex, key: TileKey): RenderChunk[] {
-  return tileRegion(index, key).chunks
+export function tileChunks(
+  index: RenderChunkIndex,
+  key: TileKey,
+  regionCache?: Map<string, TileRegion>
+): RenderChunk[] {
+  return tileRegion(index, key, regionCache).chunks
 }
 
 /**
@@ -278,9 +301,10 @@ export function estimateTileCost(
   pictureCache: RenderChunkPictureCache,
   costs: TileCostModel,
   key: TileKey,
-  moving: boolean
+  moving: boolean,
+  regionCache?: Map<string, TileRegion>
 ): number {
-  const chunks = tileChunks(index, key)
+  const chunks = tileChunks(index, key, regionCache)
   if (chunks.length === 0) return 0
   if (
     moving &&
@@ -307,7 +331,8 @@ export function recordTilePictures(
   pictureCache: RenderChunkPictureCache,
   key: TileKey,
   budget: { now: () => number; remainingMs: number },
-  onRecorded: (chunk: RenderChunk) => void
+  onRecorded: (chunk: RenderChunk) => void,
+  regionCache?: Map<string, TileRegion>
 ): boolean {
   const deadline = budget.now() + budget.remainingMs
   let recorded = 0
@@ -315,7 +340,7 @@ export function recordTilePictures(
   const previousDetail = renderer.images.detailScale
   renderer.images.detailScale = key.level
   try {
-    for (const chunk of tileChunks(index, key)) {
+    for (const chunk of tileChunks(index, key, regionCache)) {
       if (chunk.kind === 'subtree' && !chunk.interruptible) continue
       if (pictureCache.has(renderer, chunk)) continue
       if (recorded > 0 && budget.now() >= deadline) return false

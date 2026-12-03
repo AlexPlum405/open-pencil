@@ -26,6 +26,7 @@ import {
   chatAgentOptions,
   chooseAgentOption
 } from '@/app/ai/chat/thinking'
+import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
@@ -51,7 +52,8 @@ const itemCls = menuItem({ justify: 'start', class: 'relative ps-7' })
 const subTriggerCls = [menuCls.subTrigger, 'data-[highlighted]:bg-hover']
 
 const { profiles, selectedProfileId, profileOf, manageModels } = useDesignProfiles()
-const profileName = computed(() => profileOf(selectedProfileId.value ?? '')?.label ?? '')
+const selectedProfile = computed(() => profileOf(selectedProfileId.value ?? ''))
+const profileName = computed(() => selectedProfile.value?.label ?? '')
 
 /** One of the agent's options as the menu shows it: its values and the one the chat runs on. */
 function option(category: AgentChoiceCategory | null) {
@@ -99,10 +101,14 @@ function chooseProfile(value: AcceptableValue): void {
           :aria-label="triggerLabel"
           data-test-id="chat-agent-model"
         >
-          <icon-lucide-bot :class="ui.modelIcon({ levelless: !shownLevel })" aria-hidden="true" />
+          <ProviderLogo
+            :provider="selectedProfile?.providerID ?? ''"
+            :model="selectedProfile?.modelName ?? ''"
+            :class="ui.modelIcon({ levelless: !shownLevel })"
+          />
           <span :class="ui.model({ levelless: !shownLevel })">{{ profileName }}</span>
           <span v-if="shownLevel" :class="ui.level()">{{ shownLevel }}</span>
-          <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
+          <icon-ph-caret-down :class="ui.chevron()" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
@@ -120,7 +126,7 @@ function chooseProfile(value: AcceptableValue): void {
                 :class="itemCls"
               >
                 <DropdownMenuItemIndicator :class="[ui.menuIndicator(), 'absolute inset-s-2']">
-                  <icon-lucide-check class="size-3" />
+                  <icon-ph-check-bold class="size-3" />
                 </DropdownMenuItemIndicator>
                 <span :class="profile.text()">
                   <span :class="profile.name()">{{ entry.label }}</span>
@@ -139,7 +145,7 @@ function chooseProfile(value: AcceptableValue): void {
                   >
                     {{ sub === effort ? ai.thinkingLevel : ai.agentAccess }}
                     <span :class="ui.menuValue()">{{ sub.label }}</span>
-                    <icon-lucide-chevron-right data-direction="reading" :class="menuCls.icon" />
+                    <icon-ph-caret-right data-direction="reading" :class="menuCls.icon" />
                   </DropdownMenuSubTrigger>
                   <DropdownMenuPortal>
                     <DropdownMenuSubContent :side-offset="4" :class="menuCls.content">
@@ -159,7 +165,7 @@ function chooseProfile(value: AcceptableValue): void {
                             <DropdownMenuItemIndicator
                               :class="[ui.menuIndicator(), 'absolute inset-s-2']"
                             >
-                              <icon-lucide-check class="size-3" />
+                              <icon-ph-check-bold class="size-3" />
                             </DropdownMenuItemIndicator>
                             <span :class="profile.text()">
                               <span :class="profile.name()">{{ value.name }}</span>
@@ -178,7 +184,7 @@ function chooseProfile(value: AcceptableValue): void {
 
             <DropdownMenuSeparator :class="menuCls.separator" />
             <DropdownMenuItem :class="[itemCls, 'text-muted']" @select="manageModels()">
-              <icon-lucide-settings :class="[menuCls.icon, 'absolute inset-s-2']" />
+              <icon-ph-gear :class="[menuCls.icon, 'absolute inset-s-2']" />
               {{ ai.manageModelsAndRoles }}
             </DropdownMenuItem>
           </MenuScrollArea>

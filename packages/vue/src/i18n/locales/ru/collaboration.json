@@ -75,5 +75,9 @@
   "voiceUnavailableTitle": "Не удаётся открыть микрофон",
   "voiceUnavailableDescription": "Возможно, его использует другое приложение. Выберите другой микрофон или закройте это приложение и попробуйте снова.",
   "voiceUnsupportedTitle": "Голосовые звонки здесь недоступны",
-  "voiceUnsupportedDescription": "Этот браузер не может использовать микрофон."
+  "voiceUnsupportedDescription": "Этот браузер не может использовать микрофон.",
+  "uploadAvatar": "Загрузить аватар",
+  "changeAvatar": "Сменить аватар",
+  "removeAvatar": "Удалить",
+  "avatarUploadFailed": "Не удалось прочитать это изображение. Попробуйте другой файл."
 }

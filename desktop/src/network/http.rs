@@ -1,17 +1,214 @@
 use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
-    Method,
+    Method, NoProxy, Proxy,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::Manager;
 use tokio::sync::oneshot;
 
 use super::address::{is_local_page, is_public, literal_ip, PublicResolver};
+
+/// How desktop HTTP requests choose a network proxy (`public_only` page resources always stay direct).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NetworkProxyMode {
+    #[default]
+    System,
+    Custom,
+    Direct,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NetworkProxyConfig {
+    pub mode: NetworkProxyMode,
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ProxyTestResult {
+    pub status: u16,
+    pub latency_ms: u64,
+}
+
+const LOOPBACK_BYPASS: &str = "localhost,127.0.0.1,::1";
+/// Refresh system-proxy clients periodically so OS proxy toggles take effect without restarting.
+const SYSTEM_PROXY_REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+const DEFAULT_PROXY_TEST_URL: &str = "https://fonts.googleapis.com/css2?family=Inter:wght@400";
+const PROXY_TEST_TIMEOUT: Duration = Duration::from_secs(8);
+
+#[derive(Clone)]
+struct CachedClients {
+    follow: reqwest::Client,
+    no_follow: reqwest::Client,
+    built_at: Instant,
+}
+
+struct ProxyClientState {
+    config: NetworkProxyConfig,
+    app_clients: Option<CachedClients>,
+    public_clients: Option<CachedClients>,
+}
+
+impl Default for ProxyClientState {
+    fn default() -> Self {
+        Self {
+            config: NetworkProxyConfig::default(),
+            app_clients: None,
+            public_clients: None,
+        }
+    }
+}
+
+/// Shared pooled HTTP clients and active user proxy configuration.
+#[derive(Default)]
+pub struct NetworkProxyState(Mutex<ProxyClientState>);
+
+impl NetworkProxyState {
+    fn lock(&self) -> std::sync::MutexGuard<'_, ProxyClientState> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn set_config(&self, config: NetworkProxyConfig) -> Result<(), ProxyHttpError> {
+        let normalized = normalize_proxy_config(config)?;
+        let built = build_client_pair(&normalized, false)?;
+        let mut state = self.lock();
+        state.config = normalized;
+        state.app_clients = Some(built);
+        Ok(())
+    }
+
+    fn client(&self, follow_redirects: bool, public_only: bool) -> Result<reqwest::Client, ProxyHttpError> {
+        let mut state = self.lock();
+        if public_only {
+            let pair = match &state.public_clients {
+                Some(existing) => existing,
+                None => {
+                    let built = build_client_pair(&NetworkProxyConfig::default(), true)?;
+                    state.public_clients = Some(built);
+                    state.public_clients.as_ref().ok_or_else(|| {
+                        ProxyHttpError::request("failed to initialize HTTP client")
+                    })?
+                }
+            };
+            return Ok(if follow_redirects {
+                pair.follow.clone()
+            } else {
+                pair.no_follow.clone()
+            });
+        }
+
+        let needs_rebuild = match &state.app_clients {
+            None => true,
+            Some(existing) => {
+                state.config.mode == NetworkProxyMode::System
+                    && existing.built_at.elapsed() >= SYSTEM_PROXY_REFRESH_INTERVAL
+            }
+        };
+        if needs_rebuild {
+            let built = build_client_pair(&state.config, false)?;
+            state.app_clients = Some(built);
+        }
+        let pair = state
+            .app_clients
+            .as_ref()
+            .ok_or_else(|| ProxyHttpError::request("failed to initialize HTTP client"))?;
+        Ok(if follow_redirects {
+            pair.follow.clone()
+        } else {
+            pair.no_follow.clone()
+        })
+    }
+}
+
+fn normalize_proxy_config(config: NetworkProxyConfig) -> Result<NetworkProxyConfig, ProxyHttpError> {
+    match config.mode {
+        NetworkProxyMode::System => Ok(NetworkProxyConfig {
+            mode: NetworkProxyMode::System,
+            url: None,
+        }),
+        NetworkProxyMode::Direct => Ok(NetworkProxyConfig {
+            mode: NetworkProxyMode::Direct,
+            url: None,
+        }),
+        NetworkProxyMode::Custom => {
+            let raw = config.url.unwrap_or_default().trim().to_owned();
+            if raw.is_empty() {
+                return Err(ProxyHttpError::request("Proxy URL is required"));
+            }
+            let parsed = reqwest::Url::parse(&raw)
+                .map_err(|_| ProxyHttpError::request("Invalid proxy URL"))?;
+            if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h") {
+                return Err(ProxyHttpError::request(
+                    "Proxy URL must start with http://, https://, socks5://, or socks5h://",
+                ));
+            }
+            if parsed.host_str().is_none() {
+                return Err(ProxyHttpError::request("Proxy URL must include a host"));
+            }
+            Ok(NetworkProxyConfig {
+                mode: NetworkProxyMode::Custom,
+                url: Some(raw),
+            })
+        }
+    }
+}
+
+fn build_single_client(
+    config: &NetworkProxyConfig,
+    follow_redirects: bool,
+    public_only: bool,
+) -> Result<reqwest::Client, ProxyHttpError> {
+    let mut client = reqwest::Client::builder()
+        .redirect(redirect_policy(follow_redirects, public_only))
+        // An idle limit, not a total one: a streamed model response can run for
+        // minutes while still delivering bytes. Callers cap the total with timeout_ms.
+        .connect_timeout(Duration::from_secs(30))
+        .read_timeout(Duration::from_secs(30));
+
+    if public_only {
+        // A proxy would resolve names itself, out of the resolver's reach.
+        client = client.dns_resolver(Arc::new(PublicResolver)).no_proxy();
+    } else {
+        match config.mode {
+            NetworkProxyMode::System => {}
+            NetworkProxyMode::Direct => {
+                client = client.no_proxy();
+            }
+            NetworkProxyMode::Custom => {
+                let proxy_url = config
+                    .url
+                    .as_deref()
+                    .ok_or_else(|| ProxyHttpError::request("Proxy URL is required"))?;
+                let proxy = Proxy::all(proxy_url)
+                    .map_err(|e| ProxyHttpError::request(e.to_string()))?
+                    .no_proxy(NoProxy::from_string(LOOPBACK_BYPASS));
+                client = client.no_proxy().proxy(proxy);
+            }
+        }
+    }
+
+    client
+        .build()
+        .map_err(|e| ProxyHttpError::request(e.to_string()))
+}
+
+fn build_client_pair(
+    config: &NetworkProxyConfig,
+    public_only: bool,
+) -> Result<CachedClients, ProxyHttpError> {
+    Ok(CachedClients {
+        follow: build_single_client(config, true, public_only)?,
+        no_follow: build_single_client(config, false, public_only)?,
+        built_at: Instant::now(),
+    })
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct ProxyHttpHeader {
@@ -55,7 +252,7 @@ pub struct ProxyHttpHead {
 
 /// `network` marks failures to reach the server or read from it, which the page
 /// reports the way `fetch` does so callers can retry them.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct ProxyHttpError {
     network: bool,
     message: String,
@@ -182,7 +379,10 @@ fn redirect_policy(follow: bool, public_only: bool) -> reqwest::redirect::Policy
     })
 }
 
-async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpError> {
+async fn send(
+    request: ProxyHttpRequest,
+    proxy_state: &NetworkProxyState,
+) -> Result<reqwest::Response, ProxyHttpError> {
     let parsed =
         reqwest::Url::parse(&request.url).map_err(|e| ProxyHttpError::request(e.to_string()))?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -197,22 +397,7 @@ async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpE
         ));
     }
 
-    let mut client = reqwest::Client::builder()
-        .redirect(redirect_policy(
-            request.follow_redirects.unwrap_or(true),
-            public_only,
-        ))
-        // An idle limit, not a total one: a streamed model response can run for
-        // minutes while still delivering bytes. Callers cap the total with timeout_ms.
-        .connect_timeout(Duration::from_secs(30))
-        .read_timeout(Duration::from_secs(30));
-    if public_only {
-        // A proxy would resolve names itself, out of the resolver's reach.
-        client = client.dns_resolver(Arc::new(PublicResolver)).no_proxy();
-    }
-    let client = client
-        .build()
-        .map_err(|e| ProxyHttpError::request(e.to_string()))?;
+    let client = proxy_state.client(request.follow_redirects.unwrap_or(true), public_only)?;
     let mut builder = client
         .request(request_method(request.method)?, parsed)
         .headers(request_headers(request.headers));
@@ -240,11 +425,12 @@ fn end_body(on_body: &Channel<InvokeResponseBody>, end: &ProxyHttpBodyEnd) {
 
 async fn run(
     request: ProxyHttpRequest,
+    proxy_state: Arc<NetworkProxyState>,
     head: oneshot::Sender<HeadResult>,
     on_body: Channel<InvokeResponseBody>,
 ) {
     let limit = request.max_response_bytes;
-    let mut response = match send(request).await {
+    let mut response = match send(request, &proxy_state).await {
         Ok(response) => response,
         Err(error) => {
             let _ = head.send(Err(error));
@@ -333,8 +519,9 @@ pub async fn proxy_http_request<R: tauri::Runtime>(
         }
         let task_app = app.clone();
         let task_id = id.clone();
+        let proxy_state = Arc::clone(app.state::<Arc<NetworkProxyState>>().inner());
         let task = tauri::async_runtime::spawn(async move {
-            run(request, head, on_body).await;
+            run(request, proxy_state, head, on_body).await;
             task_app
                 .state::<ProxyHttpRequests>()
                 .requests()
@@ -348,6 +535,44 @@ pub async fn proxy_http_request<R: tauri::Runtime>(
     head_received.await.map_err(|_| cancelled())?
 }
 
+/// Updates the active proxy configuration used by pooled desktop HTTP clients.
+#[tauri::command]
+pub fn set_network_proxy(
+    proxy_state: tauri::State<'_, Arc<NetworkProxyState>>,
+    config: NetworkProxyConfig,
+) -> Result<(), ProxyHttpError> {
+    proxy_state.set_config(config)
+}
+
+/// Tests connectivity through the given proxy configuration against a lightweight HTTPS endpoint.
+#[tauri::command]
+pub async fn test_network_proxy(
+    config: NetworkProxyConfig,
+    url: Option<String>,
+) -> Result<ProxyTestResult, ProxyHttpError> {
+    let normalized = normalize_proxy_config(config)?;
+    let target = url.unwrap_or_else(|| DEFAULT_PROXY_TEST_URL.to_owned());
+    let parsed = reqwest::Url::parse(&target).map_err(|e| ProxyHttpError::request(e.to_string()))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(ProxyHttpError::request(
+            "Only HTTP(S) test URLs are supported",
+        ));
+    }
+    let client = build_single_client(&normalized, true, false)?;
+    let started = Instant::now();
+    let response = client
+        .get(parsed)
+        .timeout(PROXY_TEST_TIMEOUT)
+        .send()
+        .await
+        .map_err(ProxyHttpError::network)?;
+    let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Ok(ProxyTestResult {
+        status: response.status().as_u16(),
+        latency_ms,
+    })
+}
+
 /// Stops a request and its body stream, closing the connection.
 #[tauri::command]
 pub fn cancel_http_request(requests: tauri::State<'_, ProxyHttpRequests>, id: String) {
@@ -356,7 +581,10 @@ pub fn cancel_http_request(requests: tauri::State<'_, ProxyHttpRequests>, id: St
 
 #[cfg(test)]
 mod tests {
-    use super::{send, PageResource, ProxyHttpRequest, Requests};
+    use super::{
+        normalize_proxy_config, send, NetworkProxyConfig, NetworkProxyMode, NetworkProxyState,
+        PageResource, ProxyHttpRequest, Requests,
+    };
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
@@ -392,6 +620,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_page_on_the_internet_cannot_load_from_this_machine() {
+        let state = NetworkProxyState::default();
         let port = local_server(OK);
         let internet_page = || {
             Some(PageResource {
@@ -403,17 +632,20 @@ mod tests {
             format!("http://localhost:{port}/"),
         ] {
             assert!(
-                send(get(url.clone(), internet_page())).await.is_err(),
+                send(get(url.clone(), internet_page()), &state)
+                    .await
+                    .is_err(),
                 "{url}"
             );
             // A pasted page, or one opened from a file, counts as on the internet.
             let pasted = Some(PageResource { page_url: None });
-            assert!(send(get(url, pasted)).await.is_err());
+            assert!(send(get(url, pasted), &state).await.is_err());
         }
     }
 
     #[tokio::test]
     async fn a_page_on_this_machine_and_the_app_itself_reach_it() {
+        let state = NetworkProxyState::default();
         let port = local_server(OK);
         let url = format!("http://localhost:{port}/style.css");
         let page_url = format!("http://localhost:{port}/");
@@ -423,7 +655,7 @@ mod tests {
             })
         };
         assert_eq!(
-            send(get(url.clone(), local_page()))
+            send(get(url.clone(), local_page()), &state)
                 .await
                 .ok()
                 .unwrap()
@@ -431,7 +663,51 @@ mod tests {
             200
         );
         // The app's own requests, such as a model running on this machine.
-        assert_eq!(send(get(url, None)).await.ok().unwrap().status(), 200);
+        assert_eq!(
+            send(get(url, None), &state).await.ok().unwrap().status(),
+            200
+        );
+    }
+
+    #[tokio::test]
+    async fn custom_proxy_still_bypasses_loopback_addresses() {
+        let state = NetworkProxyState::default();
+        state
+            .set_config(NetworkProxyConfig {
+                mode: NetworkProxyMode::Custom,
+                url: Some("http://127.0.0.1:1".into()),
+            })
+            .unwrap();
+        let port = local_server(OK);
+        let url = format!("http://127.0.0.1:{port}/health");
+        assert_eq!(
+            send(get(url, None), &state).await.ok().unwrap().status(),
+            200
+        );
+    }
+
+    #[test]
+    fn validates_custom_proxy_urls() {
+        assert!(normalize_proxy_config(NetworkProxyConfig {
+            mode: NetworkProxyMode::Custom,
+            url: Some("http://127.0.0.1:7897".into()),
+        })
+        .is_ok());
+        assert!(normalize_proxy_config(NetworkProxyConfig {
+            mode: NetworkProxyMode::Custom,
+            url: Some("socks5h://127.0.0.1:7897".into()),
+        })
+        .is_ok());
+        assert!(normalize_proxy_config(NetworkProxyConfig {
+            mode: NetworkProxyMode::Custom,
+            url: Some("ftp://127.0.0.1:21".into()),
+        })
+        .is_err());
+        assert!(normalize_proxy_config(NetworkProxyConfig {
+            mode: NetworkProxyMode::Custom,
+            url: Some("   ".into()),
+        })
+        .is_err());
     }
 
     #[tokio::test]

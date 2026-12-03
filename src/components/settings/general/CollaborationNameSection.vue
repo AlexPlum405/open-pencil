@@ -4,11 +4,12 @@ import { ref } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useCollabIdentity } from '@/app/collab/identity'
+import AvatarUploadControl from '@/components/presence/AvatarUploadControl.vue'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 
-/** The one name others see in every shared room; while empty, rooms use a generated one. */
+/** The one name and optional avatar others see in shared rooms; while unnamed, rooms use a generated name. */
 const messages = useMessages('collaboration')
 const identity = useCollabIdentity()
 const draft = ref(identity.hasChosenName.value ? identity.name.value : '')
@@ -23,6 +24,14 @@ function save() {
     <template #title>{{ messages.nameSettingTitle }}</template>
     <template #description>{{ messages.nameSettingDescription }}</template>
     <SettingsGroup>
+      <div class="border-b border-border/70 px-3 py-2.5">
+        <AvatarUploadControl
+          :name="identity.name.value"
+          :color="identity.color"
+          :avatar="identity.avatar.value"
+          @update:avatar="identity.setAvatar"
+        />
+      </div>
       <div class="px-3 py-2.5">
         <AppInput
           v-model="draft"

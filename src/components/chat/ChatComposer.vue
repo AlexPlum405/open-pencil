@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CompletionSource } from '@codemirror/autocomplete'
+import { refAutoReset } from '@vueuse/core'
 import type { ChatStatus } from 'ai'
 import { TooltipProvider } from 'reka-ui'
 import { computed, useTemplateRef } from 'vue'
@@ -57,11 +58,13 @@ const editor = useChatEditor(host, {
 const { text } = editor
 /** Stop while the agent works; once something is typed, Send queues it instead. */
 const showStop = computed(() => disabled || (working.value && !text.value.trim()))
+const sendLaunched = refAutoReset(false, 380)
 
 function submit(afterWork = false) {
   if (disabled) return
   const message = text.value.trim()
   if (!message) return
+  sendLaunched.value = true
   emit('submit', message, afterWork)
   editor.setText('')
 }
@@ -89,12 +92,20 @@ defineExpose({
 <template>
   <TooltipProvider>
     <!-- The message box rests on the panel as a card, its shadow parting it from the messages. -->
-    <div class="shrink-0 px-2.5 pt-1 pb-2.5">
+    <div class="shrink-0 px-3 pt-1 pb-3">
       <form class="relative" @submit="handleSubmit" @paste.stop="emit('paste', $event)">
         <InputGroup
           :disabled="disabled"
-          :ui="{ root: 'shadow-[0_1px_2px_rgb(0_0_0/0.08),0_4px_14px_rgb(0_0_0/0.12)]' }"
+          :data-working="working || undefined"
+          :ui="{ root: 'chat-composer-shell' }"
         >
+          <template #edge>
+            <div
+              v-if="working"
+              class="chat-composer-edge pointer-events-none absolute top-0 inset-x-0 h-0.5 w-2/5 rounded-full"
+              aria-hidden="true"
+            />
+          </template>
           <template v-if="$slots.attachment" #attachment><slot name="attachment" /></template>
 
           <div ref="host" class="min-w-0" @copy.stop @cut.stop />
@@ -109,10 +120,10 @@ defineExpose({
               :label="ai.stopGenerating"
               size="sm"
               data-test-id="chat-stop-button"
-              class="border border-border"
+              class="rounded-lg border border-border/80 bg-panel-secondary text-surface transition-[background-color,transform] duration-150 hover:bg-hover active:scale-[0.94]"
               @click="emit('stop')"
             >
-              <icon-lucide-square class="size-3" />
+              <icon-ph-stop-fill class="size-3" aria-hidden="true" />
             </IconButton>
             <IconButton
               v-else
@@ -120,10 +131,16 @@ defineExpose({
               size="sm"
               type="submit"
               data-test-id="chat-send-button"
-              class="bg-accent text-on-accent hover:bg-accent/90 hover:text-on-accent"
+              class="overflow-hidden rounded-lg bg-(--chat-send-bg) text-(--chat-send-fg) transition-[background-color,transform,opacity] duration-150 hover:bg-(--chat-send-hover-bg) hover:text-(--chat-send-fg) active:scale-[0.94] disabled:opacity-35"
               :disabled="!text.trim()"
             >
-              <icon-lucide-send class="size-3.5" />
+              <span
+                class="um-send-icon"
+                :data-launched="sendLaunched || undefined"
+                aria-hidden="true"
+              >
+                <icon-ph-paper-plane-tilt class="size-3.5" />
+              </span>
             </IconButton>
           </template>
         </InputGroup>

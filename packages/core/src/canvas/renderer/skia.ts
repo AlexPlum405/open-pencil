@@ -225,6 +225,11 @@ export class SkiaRenderer {
   tiledSceneBackgroundPending = false
   /** WebGL has built the programs of progressive blurs and glass (`warmUpEffectPrograms`). */
   effectProgramsWarm = false
+  /** WebGL has built the blur/shadow programs needed by the pages warmed so far. */
+  blurProgramsWarm = false
+  /** Incremental blur/shadow warm-up still has buckets to run on subsequent idle frames. */
+  blurWarmUpPending = false
+  blurWarmUpState = { maskStep: 0, imageStep: 0 }
   recordingPictures = 0
   readonly backdropFreeLayers: boolean[] = []
   /**
@@ -234,6 +239,9 @@ export class SkiaRenderer {
   effectWarmUpScan: { pageId: string; sceneVersion: number } | null = null
   /** The page whose warm-up failed, which is not retried; another page may still warm up. */
   effectWarmUpFailedPage: string | null = null
+  blurWarmUpScan: { pageId: string; sceneVersion: number; mask: boolean; image: boolean } | null =
+    null
+  blurWarmUpFailedPage: string | null = null
   tiledSceneCovered = false
   readonly transientPreviews = new Map<string, TransientCanvasPreview>()
 

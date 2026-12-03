@@ -3,6 +3,7 @@ import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 import { computed, provide, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { resolveEditorProfile } from '@open-pencil/core'
 import { providerKind } from '@open-pencil/core/constants'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -11,6 +12,7 @@ import { useChatContext } from '@/app/ai/chat/compaction/limits'
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { useChatCompaction } from '@/app/ai/chat/compaction/use'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
+import { chatAnimationStyle } from '@/app/ai/chat/preferences'
 import {
   clearQueuedMessages,
   enqueueMessage,
@@ -151,7 +153,9 @@ async function submitMessage(message: ChatSubmission) {
   else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
 }
 // Restoring local history must not open a provider connection or read credentials.
+// Wait until a document tab finishes opening so we do not bind an empty draft to a transient recovery ID.
 void (async () => {
+  if (activeTab.value?.kind !== 'document' || activeTab.value.store.state.preparation) return
   try {
     await history.initialize()
     // A reply that kept running while this chat was away comes back with it.
@@ -473,7 +477,7 @@ watch(
   async ([tabId, preparation], [previousTabId]) => {
     // Another tab's waiting messages never go to this one, even one that opens still preparing.
     if (tabId !== previousTabId) clearQueuedMessages()
-    if (preparation) {
+    if (activeTab.value?.kind !== 'document' || preparation) {
       viewGeneration++
       submission.cancel()
       return
@@ -498,12 +502,49 @@ watch(
 function handleStop() {
   submission.stop()
 }
+
+const starterPrompts = computed(() => {
+  const state = activeTab.value?.store.state
+  const profile = state ? resolveEditorProfile(state) : null
+  if (profile?.filmstrip) {
+    return [
+      ai.value.starterSlidesOutline,
+      ai.value.starterSlidesPolish,
+      ai.value.starterSlidesSummary
+    ]
+  }
+  if (profile && !profile.panels) {
+    return [
+      ai.value.starterBoardBrainstorm,
+      ai.value.starterBoardFlow,
+      ai.value.starterBoardSummary
+    ]
+  }
+  return [
+    ai.value.starterDesignLayout,
+    ai.value.starterDesignAudit,
+    ai.value.starterDesignComponents
+  ]
+})
+
+function submitStarterPrompt(text: string): void {
+  if (
+    !isConfigured.value ||
+    agentHistoryReadOnly.value ||
+    history.readOnly.value ||
+    inputLocked.value
+  ) {
+    return
+  }
+  sendOrQueue({ modelText: text, displayText: text, images: [], nodes: [] }, false)
+}
 </script>
 
 <template>
   <div
     ref="panel"
     data-test-id="chat-panel"
+    :data-chat-motion="chatAnimationStyle"
     class="flex min-w-0 flex-1 flex-col overflow-hidden select-text"
   >
     <!-- An open subagent thread names itself in the header's place, with the way back. -->
@@ -571,8 +612,13 @@ function handleStop() {
           :compacting="compaction.compacting.value"
           :reviewing="review.reviewing.value"
           :reviews-actionable="reviewReady"
+          :starter-prompts="starterPrompts"
+          :can-prompt="
+            isConfigured && !agentHistoryReadOnly && !history.readOnly.value && !inputLocked
+          "
           @remove-queued="removeQueuedMessage"
           @fix-review="fixReview"
+          @prompt="submitStarterPrompt"
           :nodes-live="!history.readOnly.value"
           :interactive="
             chat !== null &&

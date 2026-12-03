@@ -503,5 +503,20 @@
   "replyTokens": "{input} на входе · {output} на выходе",
   "replyCachedTokens": "{cached} из кэша",
   "skillErrorNoDescription": "Во frontmatter файла SKILL.md нет описания.",
-  "skillErrorNoName": "Во frontmatter файла SKILL.md нет имени."
+  "skillErrorNoName": "Во frontmatter файла SKILL.md нет имени.",
+  "chatWorking": "Выполняется…",
+  "thinkingElapsed": "Размышляет · {seconds} с",
+  "historyToday": "Сегодня",
+  "historyYesterday": "Вчера",
+  "historyEarlier": "Ранее",
+  "starterHeading": "Попробуйте спросить",
+  "starterDesignLayout": "Создай аккуратный первый экран для лендинга",
+  "starterDesignAudit": "Проверь отступы и визуальную иерархию",
+  "starterDesignComponents": "Собери переиспользуемый компонент карточки",
+  "starterBoardBrainstorm": "Сгруппируй идеи в кластеры стикеров",
+  "starterBoardFlow": "Набросай схему онбординга пользователя",
+  "starterBoardSummary": "Собери итоги доски в список задач",
+  "starterSlidesOutline": "Подготовь титульный слайд и план выступления",
+  "starterSlidesPolish": "Улучши типографику и визуальный баланс",
+  "starterSlidesSummary": "Добавь финальный слайд с ключевыми выводами"
 }

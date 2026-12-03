@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Editor, EditorEvents } from '@open-pencil/core'
 
 import { createCanvasRenderLoop } from '#vue/canvas/surface/render-loop'
+import { getEditorFrameScheduler } from '#vue/shared/input/raf-scheduler'
 
 type EditorEventName = keyof EditorEvents
 
@@ -303,6 +304,29 @@ describe('canvas render loop', () => {
       emit('render:requested')
       scheduler.flush()
       expect(renders).toBe(0)
+    } finally {
+      scheduler.restore()
+    }
+  })
+
+  test('flushes scheduled input before rendering in the same animation frame', () => {
+    const scheduler = createFrameScheduler()
+    try {
+      const { editor, emit } = createEditor()
+      const order: string[] = []
+      createCanvasRenderLoop(editor, () => {
+        order.push('render')
+      })
+
+      getEditorFrameScheduler(editor).scheduleBeforeRender(() => {
+        order.push('input')
+        emit('viewport:changed')
+      })
+
+      expect(scheduler.pendingCount).toBe(1)
+      scheduler.flush()
+      expect(order).toEqual(['input', 'render'])
+      expect(scheduler.pendingCount).toBe(0)
     } finally {
       scheduler.restore()
     }

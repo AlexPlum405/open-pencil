@@ -51,8 +51,15 @@ const zoom = computed(
   () => (paneId ? store.getPaneView(paneId)?.zoom : undefined) ?? store.state.zoom
 )
 
+const zoomPercentValue = computed(() => Math.round(zoom.value * 100))
+const zoomRollDirection = ref<'up' | 'down' | null>(null)
+watch(zoomPercentValue, (next, prev) => {
+  if (prev === undefined || next === prev) return
+  zoomRollDirection.value = next > prev ? 'up' : 'down'
+})
+
 function zoomPercent() {
-  return Math.round(zoom.value * 100)
+  return zoomPercentValue.value
 }
 
 function startEditing() {
@@ -123,10 +130,21 @@ watch(open, (v) => {
     <DropdownMenuTrigger as-child>
       <button
         data-test-id="zoom-dropdown-trigger"
-        class="cursor-pointer rounded px-1.5 py-0.5 text-2xs text-muted tabular-nums hover:bg-hover"
-        :class="paneId ? 'shrink-0' : 'ms-auto'"
+        class="inline-flex h-7 shrink-0 cursor-pointer items-center overflow-hidden rounded-md px-2 text-2xs font-medium text-muted tabular-nums transition-colors duration-150 hover:bg-hover hover:text-surface active:scale-[0.96]"
       >
-        {{ zoomPercent() }}%
+        <span
+          :key="zoomPercentValue"
+          class="inline-block"
+          :class="
+            zoomRollDirection === 'up'
+              ? 'um-odometer-up'
+              : zoomRollDirection === 'down'
+                ? 'um-odometer-down'
+                : ''
+          "
+        >
+          {{ zoomPercentValue }}%
+        </span>
       </button>
     </DropdownMenuTrigger>
 

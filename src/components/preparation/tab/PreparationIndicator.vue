@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { EditorPreparationProgress } from '@/app/editor/preparation/types'
 import { preparationPercent } from '@/components/preparation/presentation'
-import { motionStyles } from '@/theme/motion/styles'
+import AppLoader from '@/components/ui/feedback/AppLoader.vue'
 
 const { progress } = defineProps<{
   progress: EditorPreparationProgress | null
@@ -19,8 +19,8 @@ const percent = computed(() => preparationPercent(progress))
     :aria-valuemin="percent === null ? undefined : 0"
     :aria-valuemax="percent === null ? undefined : 100"
     aria-label="Preparing document"
-    class="relative flex size-3 shrink-0 items-center justify-center text-primary"
+    class="relative flex size-3.5 shrink-0 items-center justify-center text-primary"
   >
-    <icon-lucide-loader-circle class="size-3" :class="motionStyles.spinner" />
+    <AppLoader variant="tide-ring" size="xs" />
   </span>
 </template>

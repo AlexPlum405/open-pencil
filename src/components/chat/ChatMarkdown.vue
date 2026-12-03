@@ -5,9 +5,15 @@ import { referenceComponents } from '@/app/ai/chat/references/link'
 import ChatReferenceLink from '@/components/chat/reference/ChatReferenceLink.vue'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
 
-const { content, mode = 'static' } = defineProps<{
+const {
+  content,
+  mode = 'static',
+  highlightCode = true
+} = defineProps<{
   content: string
   mode?: 'static' | 'streaming'
+  /** Disable Shiki highlighting where code blocks are rare (e.g. collapsed reasoning prose). */
+  highlightCode?: boolean
 }>()
 
 // References to layers, pages, and skills render as chips; other links stay links.
@@ -24,6 +30,6 @@ const components = { 'chat-reference': ChatReferenceLink }
     :components="components"
     :mode="mode"
     density="compact"
-    highlight-code
+    :highlight-code="highlightCode"
   />
 </template>

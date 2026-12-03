@@ -1,11 +1,11 @@
 import { useEventListener } from '@vueuse/core'
-import type { Ref } from 'vue'
+import { onScopeDispose, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 import { emitNavigationTrace } from '@open-pencil/core/profiler'
 
 import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
-import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
+import { getEditorFrameScheduler } from '#vue/shared/input/raf-scheduler'
 
 const WHEEL_DELTA_LINE = 1
 const WHEEL_DELTA_PAGE = 2
@@ -217,7 +217,8 @@ export function setupWheelPanZoom(
   }
 
   const wheelStep = createWheelSteps(currentWheelPlatform(), zoomSpeed)
-  const { navigate, scheduleSettle } = useNavigationSettle(editor)
+  const { navigate, scheduleAfterPause } = useNavigationSettle(editor)
+  const frameScheduler = getEditorFrameScheduler(editor)
 
   function flushWheel() {
     emitNavigationTrace('wheel:flush', {
@@ -240,10 +241,12 @@ export function setupWheelPanZoom(
     wheelAccum.deltaY = 0
     wheelAccum.zoomScale = 1
     wheelAccum.hasZoom = false
-    scheduleSettle()
+    scheduleAfterPause()
   }
 
-  const wheelScheduler = createRafScheduler(flushWheel)
+  onScopeDispose(() => {
+    frameScheduler.cancelBeforeRender(flushWheel)
+  })
 
   function onWheel(event: WheelEvent) {
     const canvas = canvasRef.value
@@ -274,7 +277,7 @@ export function setupWheelPanZoom(
       wheelAccum.deltaX -= step.dx
       wheelAccum.deltaY -= step.dy
     }
-    wheelScheduler.schedule()
+    frameScheduler.scheduleBeforeRender(flushWheel)
   }
 
   useEventListener(

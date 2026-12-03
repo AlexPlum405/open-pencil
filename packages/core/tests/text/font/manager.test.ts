@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fakeGoogleFonts, withGoogleFonts } from '#core-tests/helpers/google-fonts'
 
 import type { CanvasKit, TypefaceFontProvider } from '@open-pencil/canvaskit'
-import { FontManager, facesFromStyles } from '@open-pencil/core/text'
+import { FontManager, UnsupportedFontFormatError, facesFromStyles } from '@open-pencil/core/text'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { getCanvasKit } from '#core/canvaskit'
@@ -527,4 +527,21 @@ test('gives a pushed-behind file to a weight drawn from an equal copy of the new
   expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
     fixed.byteLength
   )
+})
+
+test('skips remote web font lookups for host fonts reported in an unsupported format', async () => {
+  const manager = new FontManager()
+  manager.setOnlineFontProviders({ google: true, fontsource: true })
+  let remoteCalls = 0
+  manager.setWebFontFetch(async () => {
+    remoteCalls++
+    return new Response(null, { status: 404 })
+  })
+  manager.setHostFontLoader(async (family, style) => {
+    throw new UnsupportedFontFormatError(family, style)
+  })
+
+  await expect(manager.loadFont('PingFang SC', 'Medium')).resolves.toBeNull()
+  expect(manager.unavailableReason('PingFang SC', 'Medium')).toBe('unsupported-format')
+  expect(remoteCalls).toBe(0)
 })

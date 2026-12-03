@@ -47,6 +47,10 @@ export const TOKEN_USAGE_DISPLAYS = ['hover', 'always', 'hidden'] as const
 /** When a reply shows the tokens it used: while hovered, always, or never. */
 export type TokenUsageDisplay = (typeof TOKEN_USAGE_DISPLAYS)[number]
 
+export const CHAT_ANIMATION_STYLES = ['restrained', 'expressive'] as const
+/** Motion preset for AI chat interactions: restrained (Linear/ZCode) or expressive (T3Code/Orca). */
+export type ChatAnimationStyle = (typeof CHAT_ANIMATION_STYLES)[number]
+
 /** Multipliers for how far each wheel or pinch event zooms the canvas; 1 is Figma's rate. */
 export const ZOOM_SPEEDS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2] as const
 export type ZoomSpeed = (typeof ZOOM_SPEEDS)[number]
@@ -175,6 +179,7 @@ export interface AppPreferences {
     /** Whether a conversation is compacted when its context window fills up. */
     compactAutomatically: boolean
     tokenUsage: TokenUsageDisplay
+    animationStyle: ChatAnimationStyle
   }
   files: { recentLimit: number }
   import: {
@@ -227,7 +232,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     changePreviewSize: 'medium',
     followAgents: true,
     compactAutomatically: true,
-    tokenUsage: 'hover'
+    tokenUsage: 'hover',
+    animationStyle: 'restrained'
   },
   files: { recentLimit: DEFAULT_RECENT_FILES_LIMIT },
   import: { nameIcons: true, webPageSize: 'desktop', runPageScripts: true },
@@ -299,7 +305,8 @@ const appPreferencesSchema = section({
     ),
     followAgents: v.fallback(v.boolean(), defaults.chat.followAgents),
     compactAutomatically: v.fallback(v.boolean(), defaults.chat.compactAutomatically),
-    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage)
+    tokenUsage: v.fallback(v.picklist(TOKEN_USAGE_DISPLAYS), defaults.chat.tokenUsage),
+    animationStyle: v.fallback(v.picklist(CHAT_ANIMATION_STYLES), defaults.chat.animationStyle)
   }),
   files: section({
     recentLimit: v.fallback(recentFilesLimitSchema, defaults.files.recentLimit)

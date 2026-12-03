@@ -17,6 +17,7 @@ import {
 import { visibleUserMessageText } from '@/app/ai/chat/presentation'
 import { SUBAGENT_PART } from '@/app/ai/chat/subagents'
 import { groupMessageParts, type MessagePartGroup } from '@/app/ai/chat/tool-calls/display'
+import { useCollabIdentity } from '@/app/collab/identity'
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
 import ChatAttachmentList from '@/components/chat/attachment/ChatAttachmentList.vue'
 import ChatMarkdown from '@/components/chat/ChatMarkdown.vue'
@@ -27,6 +28,7 @@ import ChatToolCallGroup from '@/components/chat/tool/ChatToolCallGroup.vue'
 import ChatCompactionDivider from '@/components/chat/turn/ChatCompactionDivider.vue'
 import ChatMessageEditor from '@/components/chat/turn/ChatMessageEditor.vue'
 import ChatTurnActions from '@/components/chat/turn/ChatTurnActions.vue'
+import PersonAvatar from '@/components/presence/PersonAvatar.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -58,6 +60,7 @@ const {
 const emit = defineEmits<{ regenerate: []; revert: []; restore: []; edit: [text: string] }>()
 const editing = ref(false)
 const ai = useMessages('ai')
+const identity = useCollabIdentity()
 const markdownMode = computed(() => (streaming ? 'streaming' : 'static'))
 const storedAttachments = attachmentsForMessage(message.id)
 const attachments = computed(() => presentation?.attachments ?? storedAttachments.value)
@@ -84,15 +87,10 @@ function saveEdit(text: string): void {
   emit('edit', text)
 }
 
-const firstAssistantTextPartIndex = computed(() =>
-  message.parts.findIndex((part) => isTextUIPart(part) && part.text.length > 0)
-)
 const lastAssistantTextPartIndex = computed(() =>
   message.parts.findLastIndex((part) => isTextUIPart(part) && part.text.length > 0)
 )
 const ui = chatReplyTheme()
-/** The text the copy button sits on: the reply's first, when there is text to copy. */
-const copyPartIndex = computed(() => (assistantText.value ? firstAssistantTextPartIndex.value : -1))
 
 // The AI SDK updates parts in place and replaces only the message, so copy each part for
 // the cards' computed state to see the new values.
@@ -117,12 +115,48 @@ const stopped = computed(() => wasStopped(message))
 const empty = computed(() => message.parts.every((part) => part.type === 'step-start'))
 /** Compactions between the reply's steps, which the reply draws where they ran. */
 const compactions = computed(() => replyCompactions(message))
-const groups = computed(() =>
-  groupMessageParts(
-    message.parts.map((part) => ({ ...part })),
+
+// Cache shallow clones by part index + observable signature so completed parts keep a stable
+// object identity while only the actively mutating streaming tail gets a fresh clone.
+interface CachedPart {
+  source: UIMessage['parts'][number]
+  signature: string
+  cloned: UIMessage['parts'][number]
+}
+let partCache: CachedPart[] = []
+
+function partSignature(part: UIMessage['parts'][number]): string {
+  if ('text' in part && typeof part.text === 'string') {
+    const state = 'state' in part ? String(part.state ?? '') : ''
+    return `${part.type}:${state}:${part.text.length}:${part.text.slice(-16)}`
+  }
+  if ('state' in part) {
+    const errorText = 'errorText' in part ? String(part.errorText ?? '') : ''
+    const hasOutput = 'output' in part && part.output !== undefined ? '1' : '0'
+    return `${part.type}:${String(part.state ?? '')}:${hasOutput}:${errorText.length}`
+  }
+  return part.type
+}
+
+const groups = computed(() => {
+  const nextCache: CachedPart[] = []
+  const stableParts = message.parts.map((part, index) => {
+    const signature = partSignature(part)
+    const prev = partCache[index]
+    if (prev && prev.source === part && prev.signature === signature) {
+      nextCache.push(prev)
+      return prev.cloned
+    }
+    const cloned = { ...part }
+    nextCache.push({ source: part, signature, cloned })
+    return cloned
+  })
+  partCache = nextCache
+  return groupMessageParts(
+    stableParts,
     compactions.value.map((compaction) => compaction.step)
   )
-)
+})
 
 function groupKey(group: MessagePartGroup): string {
   if (group.kind === 'tools') return `tools-${group.parts[0]?.index}`
@@ -133,18 +167,18 @@ function groupKey(group: MessagePartGroup): string {
 <template>
   <div
     v-test-id="`chat-message-${message.role}`"
-    class="group/reply"
+    class="chat-enter group/reply [contain:layout_style]"
     :class="message.role === 'user' ? 'flex justify-end' : ''"
   >
     <div
       class="min-w-0 space-y-2 select-text"
-      :class="message.role === 'user' ? 'max-w-[85%]' : ''"
+      :class="message.role === 'user' ? 'max-w-[92%]' : 'w-full'"
     >
       <template v-if="message.role === 'assistant'">
-        <!-- A reverted reply's edits are gone; its content stays, dimmed, under its actions. Text
-             dims to the muted color rather than through opacity, so it still reads at 4.5:1. -->
+        <!-- Editorial full-width reply stream (OpenCode / ZCode style). Reverted replies dim to
+             the muted token rather than opacity so text keeps >= 4.5:1 contrast. -->
         <div
-          class="@container/reply space-y-2 data-[reverted=true]:**:text-muted data-[reverted=true]:[&_img]:opacity-50"
+          class="@container/reply space-y-2.5 data-[reverted=true]:**:text-muted data-[reverted=true]:[&_img]:opacity-50"
           data-slot="chat-reply-content"
           :data-reverted="reverted"
         >
@@ -175,22 +209,26 @@ function groupKey(group: MessagePartGroup): string {
               :streaming="streaming && group.part.state === 'streaming'"
               :thinking-label="ai.thinking"
               :reasoning-label="ai.reasoning"
+              :elapsed-label="(seconds) => ai.thinkingElapsed({ seconds })"
               :duration-label="(seconds) => ai.thoughtFor({ seconds })"
             />
 
             <!-- A subagent the agent started -->
             <ChatSubagentCard v-else-if="group.part.type === SUBAGENT_PART" :part="group.part" />
 
-            <!-- Text -->
+            <!-- Text (full-width editorial prose stream) -->
             <div
               v-else-if="isTextUIPart(group.part) && group.part.text"
               data-test-id="chat-text-bubble"
               :class="ui.bubble()"
             >
               <ChatMarkdown :content="group.part.text" :mode="markdownMode" />
-              <!-- With usage shown on hover, the usage appears in the last text's corner over the
-                   bubble's own colour, fading the line's end out under it, so it takes no room at
-                   rest. It shows the parts that fit whole, so a narrow reply drops its last. -->
+              <span
+                v-if="streaming && group.index === lastAssistantTextPartIndex"
+                class="chat-stream-dot mt-1 inline-block size-1.5 rounded-full bg-primary/70 align-middle"
+                aria-hidden="true"
+              />
+              <!-- Hover/focus-revealed usage pill at the bottom-end corner. -->
               <div v-if="usageOnHover && showsUsage(group.index)" :class="ui.corner()">
                 <span :class="ui.parts()" data-slot="chat-reply-usage">
                   <span class="h-6" aria-hidden="true" />
@@ -204,36 +242,37 @@ function groupKey(group: MessagePartGroup): string {
                   </span>
                 </span>
               </div>
-              <!-- Beside the bubble's end, where a short reply leaves it room, as the edit button
-                   sits beside a request. -->
-              <AppCopyButton
-                v-if="group.index === copyPartIndex"
-                :class="ui.copy()"
-                icon
-                :value="assistantText"
-                :label="ai.copyResponse"
-                :copied-label="ai.responseCopied"
-              />
             </div>
           </template>
         </div>
-        <ChatTurnActions
-          v-if="!streaming"
-          :message-id="message.id"
-          :can-regenerate="canRegenerate"
-          :empty="empty"
-          :reverted="reverted"
-          :stopped="stopped"
-          :undone="undoneCalls.size"
-          :edits="undo?.edits.length ?? 0"
-          :usage="usage"
-          @regenerate="emit('regenerate')"
-          @revert="emit('revert')"
-          @restore="emit('restore')"
-        />
+        <div v-if="!streaming || assistantText" class="flex min-w-0 items-center gap-1 pt-1">
+          <AppCopyButton
+            v-if="assistantText"
+            :class="ui.copy()"
+            class="shrink-0"
+            icon
+            :value="assistantText"
+            :label="ai.copyResponse"
+            :copied-label="ai.responseCopied"
+          />
+          <ChatTurnActions
+            v-if="!streaming"
+            :message-id="message.id"
+            :can-regenerate="canRegenerate"
+            :empty="empty"
+            :reverted="reverted"
+            :stopped="stopped"
+            :undone="undoneCalls.size"
+            :edits="undo?.edits.length ?? 0"
+            :usage="usage"
+            @regenerate="emit('regenerate')"
+            @revert="emit('revert')"
+            @restore="emit('restore')"
+          />
+        </div>
       </template>
 
-      <!-- User message -->
+      <!-- User message: refined neutral surface card paired with the user's custom avatar -->
       <template v-else-if="message.role === 'user'">
         <ChatAttachmentList v-if="attachments.length" :attachments="attachments" />
         <ChatMessageEditor
@@ -242,31 +281,39 @@ function groupKey(group: MessagePartGroup): string {
           @save="saveEdit"
           @cancel="editing = false"
         />
-        <div v-else class="group/request relative">
-          <div
-            data-test-id="chat-text-bubble"
-            class="rounded-xl rounded-ee-md bg-accent px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-on-accent"
-          >
-            <ChatReferenceText :text="userText" />
-          </div>
+        <div v-else class="group/request relative flex items-start justify-end gap-2">
           <IconButton
             v-if="canEdit"
             :label="ai.editMessage"
             size="xs"
-            class="absolute top-1/2 -inset-s-7 -translate-y-1/2 opacity-0 focus-visible:opacity-100 group-hover/request:opacity-100"
+            class="chat-reveal-on-touch mt-1 shrink-0 opacity-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover/request:opacity-100"
             @click="editing = true"
           >
-            <icon-lucide-pencil class="size-3" />
+            <icon-ph-pencil-simple class="size-3" />
           </IconButton>
+          <div
+            data-test-id="chat-text-bubble"
+            class="min-w-0 rounded-2xl rounded-ee-md border border-(--chat-user-border) bg-(--chat-user-bg) px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-surface shadow-(--chat-user-shadow)"
+          >
+            <ChatReferenceText :text="userText" />
+          </div>
+          <PersonAvatar
+            :name="identity.name.value"
+            :color="identity.color"
+            :image="identity.avatar.value"
+            size="sm"
+            :bordered="false"
+            class="mt-0.5 shrink-0"
+          />
         </div>
-        <div v-if="canRetry && !editing" class="flex justify-end">
+        <div v-if="canRetry && !editing" class="flex justify-end pe-8">
           <AppButton
             size="xs"
             variant="ghost"
             data-test-id="chat-retry"
             @click="emit('regenerate')"
           >
-            <template #leading><icon-lucide-refresh-cw aria-hidden="true" /></template>
+            <template #leading><icon-ph-arrow-clockwise aria-hidden="true" /></template>
             {{ ai.retryRequest }}
           </AppButton>
         </div>

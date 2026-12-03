@@ -1,10 +1,10 @@
 export default {
   slots: {
     trigger:
-      'min-w-0 max-w-full gap-1 rounded border-none bg-transparent px-1.5 py-0.5 text-3xs text-muted',
-    triggerIcon: 'size-3 shrink-0',
+      'inline-flex h-6 min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-1.5 text-3xs font-medium text-muted transition-colors duration-150 hover:bg-hover/85 hover:text-surface',
+    triggerIcon: 'size-3 shrink-0 opacity-80',
     triggerValue: 'min-w-0 truncate',
-    triggerChevron: 'size-2.5 shrink-0',
+    triggerChevron: 'size-2.5 shrink-0 opacity-70',
     /** The list of the shared select, wide enough for a profile's name and model. */
     content: 'w-72 max-w-[calc(100vw-1rem)]',
     /** A row of two lines, where the shared select's is one. */

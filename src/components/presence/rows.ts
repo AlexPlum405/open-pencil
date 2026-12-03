@@ -24,6 +24,8 @@ export interface PresencePersonRow {
   clientId?: number
   name: string
   color: Color
+  /** Optional custom avatar image URL for this person. */
+  avatar?: string | null
   agents: PresenceAgentRow[]
   /** Present while the person is in the voice call. */
   voice?: PresenceVoice
@@ -48,7 +50,13 @@ function agentRows(
  * are in the voice call. `speaking` holds the presence clients speaking now.
  */
 export function presenceRows(
-  self: { name: string; color: Color; agents: readonly AgentPresence[]; voice?: PresenceVoice },
+  self: {
+    name: string
+    color: Color
+    avatar?: string | null
+    agents: readonly AgentPresence[]
+    voice?: PresenceVoice
+  },
   peers: readonly RemotePeer[],
   pageName: (pageId: string) => string | undefined,
   speaking: ReadonlySet<number> = new Set()
@@ -57,6 +65,7 @@ export function presenceRows(
     {
       name: self.name,
       color: self.color,
+      avatar: self.avatar,
       agents: agentRows(self.agents, pageName, true),
       voice: self.voice
     },
@@ -78,7 +87,7 @@ export function presenceRows(
  * on it, and anyone, you included, whose agents work there.
  */
 export function pagePresenceRows(
-  self: { name: string; color: Color; agents: readonly AgentPresence[] },
+  self: { name: string; color: Color; avatar?: string | null; agents: readonly AgentPresence[] },
   peers: readonly RemotePeer[],
   pageId: string
 ): PresencePersonRow[] {
@@ -90,7 +99,9 @@ export function pagePresenceRows(
     )
   const rows: PresencePersonRow[] = []
   const ownAgents = onPage(self.agents)
-  if (ownAgents.length > 0) rows.push({ name: self.name, color: self.color, agents: ownAgents })
+  if (ownAgents.length > 0) {
+    rows.push({ name: self.name, color: self.color, avatar: self.avatar, agents: ownAgents })
+  }
   for (const peer of peers) {
     const agents = onPage(peer.agents)
     if (peer.cursor?.pageId !== pageId && agents.length === 0) continue

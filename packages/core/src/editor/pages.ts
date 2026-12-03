@@ -17,6 +17,7 @@ import {
   recoverReaderPage
 } from '#core/kiwi/fig/session/document-state'
 import { computeAllLayouts } from '#core/layout'
+import { fontManager } from '#core/text/font/manager'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { createPageLayouts } from './pages/layouts'
@@ -89,6 +90,32 @@ export function componentSetsUsed(graph: SceneGraph, pageId: string): string[] {
 export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
   const pageViewportStore = createPageViewportStore(ctx)
   const pageLayouts = createPageLayouts(ctx)
+  /** Pages whose fonts, layout, and shaders are already prepared at the recorded font generation. */
+  const preparedPages = new Map<string, number>()
+  function invalidatePreparedPage(nodeId: string | null | undefined) {
+    if (!nodeId || ctx.graph.isApplyingLayout) return
+    const pageId = ctx.graph.pageOf(nodeId)
+    if (pageId) preparedPages.delete(pageId)
+  }
+  ctx.onEditorEvent('node:created', (node) => invalidatePreparedPage(node.id))
+  ctx.onEditorEvent('node:updated', (id) => invalidatePreparedPage(id))
+  ctx.onEditorEvent('node:deleted', (_id, parentId) => invalidatePreparedPage(parentId))
+  ctx.onEditorEvent('node:reparented', (_id, oldParentId, newParentId) => {
+    invalidatePreparedPage(oldParentId)
+    invalidatePreparedPage(newParentId)
+  })
+  ctx.onEditorEvent('node:reordered', (_id, parentId, _index, previousParentId) => {
+    invalidatePreparedPage(parentId)
+    invalidatePreparedPage(previousParentId)
+  })
+  ctx.onEditorEvent('graph:replaced', () => preparedPages.clear())
+
+  function isPagePrepared(pageId: string): boolean {
+    if (ctx.graph.getNode(pageId)?.type !== 'CANVAS') return false
+    if (isReaderPagePending(ctx.graph, pageId)) return false
+    if (!pageLayouts.isCurrent(pageId)) return false
+    return preparedPages.get(pageId) === fontManager.generation()
+  }
   function syncPageColor() {
     ctx.state.pageColor = getPageColor(ctx.graph.getNode(ctx.state.currentPageId))
   }
@@ -145,8 +172,10 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     options: PreparePageOptions
   ): Promise<void> {
     const childIds = rootIds.flatMap((id) => ctx.graph.getChildren(id).map((node) => node.id))
+    const generationBefore = fontManager.generation()
+    let changed = false
     try {
-      await prepareGraphFonts(ctx.graph, childIds, {
+      const prepared = await prepareGraphFonts(ctx.graph, childIds, {
         loadFont: ctx.loadFont,
         hide: true,
         signal: options.signal,
@@ -154,8 +183,13 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
         label: pageName,
         onProgress: options.onProgress
       })
+      changed = prepared.changed
     } finally {
-      ctx.getRenderer()?.invalidateAllPictures()
+      // Only wipe SkPicture, text shaping, and tile caches when font registration actually changed;
+      // switching between pages whose fonts are already loaded keeps every node picture warm.
+      if (changed || fontManager.generation() !== generationBefore) {
+        ctx.getRenderer()?.invalidateAllPictures()
+      }
     }
   }
 
@@ -167,6 +201,10 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     if (page?.type !== 'CANVAS') return null
     const generation = ++pageSwitchGeneration
     throwIfAborted(options.signal)
+
+    if (isPagePrepared(pageId)) {
+      return { pageId, generation }
+    }
 
     options.onProgress?.({ phase: 'populating-page', detail: page.name })
     const populated = await populatePage(pageId, generation, options.signal)
@@ -193,7 +231,11 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     // Frames are drawn at the size layout gives each layer.
     await drawing?.drawPageShaderFrames(pageId, options)
     throwIfAborted(options.signal)
-    return generation === pageSwitchGeneration ? { pageId, generation } : null
+    if (generation !== pageSwitchGeneration) return null
+    if (pageLayouts.isCurrent(pageId)) {
+      preparedPages.set(pageId, fontManager.generation())
+    }
+    return { pageId, generation }
   }
 
   function commitPageSwitch(prepared: PreparedPage): boolean {
@@ -365,6 +407,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     pageHoldingNode,
     preparePageNodes,
     pageSwitchCount,
+    isPagePrepared,
     preparePage,
     commitPageSwitch,
     switchPage,

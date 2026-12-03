@@ -6,7 +6,7 @@ import { needsImagePreviews } from '#core/canvas/images/previews'
 import { recordSamplingDetail } from '#core/canvas/images/sampling'
 import { paintPageBackground } from '#core/canvas/page/background'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
-import { warmUpEffectPrograms } from '#core/canvas/warm-up'
+import { warmUpBlurShadowPrograms, warmUpEffectPrograms } from '#core/canvas/warm-up'
 import { playIslandRoots } from '#core/editor/play/islands'
 import type { EditorState } from '#core/editor/types'
 import { resolveEditorProfile } from '#core/editor/views/profile'
@@ -203,6 +203,7 @@ export function renderFromEditorState(
     interactive
   )
   warmUpEffectPrograms(r, graph, layer, state.sceneVersion, interactive)
+  warmUpBlurShadowPrograms(r, graph, layer, state.sceneVersion, interactive)
 }
 
 function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {

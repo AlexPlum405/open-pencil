@@ -26,11 +26,11 @@
   }
 
   :where(ul) {
-    @apply list-disc ps-5;
+    @apply list-disc ps-4.5 marker:text-muted/75;
   }
 
   :where(ol) {
-    @apply list-decimal ps-5;
+    @apply list-decimal ps-4.5 marker:text-muted/80 marker:tabular-nums;
   }
 
   :where(li) > :where(p) {
@@ -47,7 +47,7 @@
   }
 
   :where(blockquote) {
-    @apply border-s-4 border-muted/30 ps-3 text-muted italic;
+    @apply rounded-e-md border-s-2 border-border bg-panel-secondary/50 py-1.5 pe-2.5 ps-3 text-muted;
 
     & :where(p) {
       @apply mb-0;
@@ -55,24 +55,24 @@
   }
 
   :where(hr) {
-    @apply border-t border-border;
+    @apply border-t border-border/65;
   }
 
   :where(img) {
     @apply h-auto max-w-full rounded-lg;
   }
 
-  /* A code block: its language and copy button, then the code on the input color. */
+  /* A code block: its language and copy button, then the code on a quiet framed surface. */
   [data-markdown='code-block'] {
-    @apply overflow-hidden rounded-md bg-input;
+    @apply overflow-hidden rounded-lg border border-border/70 bg-input;
   }
 
   [data-markdown='code-block-header'] {
-    @apply flex items-center justify-between ps-2 text-muted;
+    @apply flex items-center justify-between border-b border-border/50 bg-panel-secondary/55 ps-2.5 pe-1 text-muted;
   }
 
   [data-markdown='code-language'] {
-    @apply font-mono;
+    @apply font-mono uppercase tracking-wider;
   }
 
   :where(pre) {
@@ -80,7 +80,7 @@
     background-color: var(--color-input) !important;
   }
 
-  /* Tables read as part of the reply: regular weight, a light header, no fills on the rows. */
+  /* Tables sit inside a clean Linear-style framed container with subtle thin scrollbars. */
   [data-markdown='table-wrapper'] {
     @apply relative;
   }
@@ -88,7 +88,7 @@
   /* The copy button sits in the header row's corner, shown while the table is pointed at or
      focused; the last header cell leaves it room (after the density rules below). */
   [data-markdown='table-controls'] {
-    @apply absolute end-1 top-0 opacity-0 transition-opacity;
+    @apply absolute end-1 top-0.5 z-10 opacity-0 transition-opacity duration-150;
   }
 
   [data-markdown='table-wrapper']:is(:hover, :focus-within) [data-markdown='table-controls'] {
@@ -96,19 +96,29 @@
   }
 
   [data-markdown='table-scroll'] {
-    @apply overflow-x-auto;
+    @apply overflow-x-auto rounded-lg border border-border/75 bg-panel;
+    scrollbar-width: thin;
+    scrollbar-color: var(--table-scrollbar-thumb) var(--table-scrollbar-track);
   }
 
   [data-markdown='table'] {
-    @apply w-full border-collapse overflow-hidden rounded-md border border-border;
+    @apply w-full border-collapse;
   }
 
   :where(thead) {
-    @apply bg-hover/60;
+    @apply bg-panel-secondary/85;
   }
 
   :where(tr) {
-    @apply border-b border-border;
+    @apply border-b border-border/50 transition-colors duration-100;
+  }
+
+  :where(tbody tr:last-child) {
+    @apply border-b-0;
+  }
+
+  :where(tbody tr:hover) {
+    @apply bg-hover/40;
   }
 
   :where(th) {
@@ -120,6 +130,27 @@
   }
 }
 
+/* WebKit fallback for thin rounded scrollbars inside markdown tables & code blocks. */
+@supports not (scrollbar-color: auto) {
+  .markdown-content [data-markdown='table-scroll'] {
+    scrollbar-width: auto;
+  }
+
+  .markdown-content [data-markdown='table-scroll']::-webkit-scrollbar {
+    height: 5px;
+    width: 5px;
+  }
+
+  .markdown-content [data-markdown='table-scroll']::-webkit-scrollbar-track {
+    background: var(--table-scrollbar-track);
+  }
+
+  .markdown-content [data-markdown='table-scroll']::-webkit-scrollbar-thumb {
+    background: var(--table-scrollbar-thumb);
+    border-radius: 9999px;
+  }
+}
+
 /* Shiki's dual themes: each token carries its dark colors as --shiki-dark variables. */
 :root[data-theme='dark'] .markdown-content :where(.shiki, .shiki span) {
   color: var(--shiki-dark) !important;
@@ -128,8 +159,8 @@
   text-decoration: var(--shiki-dark-text-decoration) !important;
 }
 
-/* What arrives while a reply streams fades in: each new word, list item, code block, and line. */
-.markdown-content[data-markdown-mode='streaming'] {
+/* Only the actively streaming trailing block fades in new segments; frozen settled blocks stay calm. */
+.markdown-content[data-markdown-mode='streaming'] [data-markdown-active='true'] {
   .markdown-word,
   :where(li),
   [data-markdown='code-block'],
@@ -138,44 +169,61 @@
   }
 }
 
-/* Compact text runs at 18px lines, so inline reference chips do not touch the lines around them. */
+.markdown-stream-caret {
+  display: inline-block;
+  width: 0.3125rem;
+  height: 0.85em;
+  margin-inline-start: 0.1875rem;
+  border-radius: 0.125rem;
+  vertical-align: -0.1em;
+  background-color: var(--color-primary);
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='off']) .markdown-stream-caret {
+    animation: chat-breath 1.15s ease-in-out infinite;
+  }
+}
+
+/* Compact text runs at 20px lines for comfortable CJK + Latin editorial legibility in chat. */
 .markdown-content[data-markdown-density='compact'] {
-  @apply text-2xs leading-4.5;
+  @apply text-[0.78125rem] leading-5;
 
   :where(h1) {
-    @apply mt-2.5 mb-1 text-sm;
+    @apply mt-3 mb-1.5 text-sm;
   }
 
   :where(h2) {
-    @apply mt-2.5 mb-1 text-xs;
+    @apply mt-3 mb-1 text-xs;
   }
 
   :where(h3, h4, h5, h6) {
-    @apply mt-2 mb-1 text-2xs;
+    @apply mt-2.5 mb-1 text-[0.78125rem];
   }
 
   :where(p) {
-    @apply my-1.5;
-  }
-
-  :where(ul, ol) {
-    @apply leading-4.5;
-  }
-
-  :where(blockquote, hr, [data-markdown='code-block'], [data-markdown='table-wrapper']) {
     @apply my-2;
   }
 
+  :where(ul, ol) {
+    @apply space-y-0.5 leading-5;
+  }
+
+  :where(blockquote, hr, [data-markdown='code-block'], [data-markdown='table-wrapper']) {
+    @apply my-2.5;
+  }
+
   [data-markdown='code-block-header'] {
-    @apply h-6 text-4xs leading-3;
+    @apply h-7 text-4xs leading-3;
   }
 
   :where(pre) {
-    @apply p-1.5 pt-0 text-2xs leading-4;
+    @apply p-2.5 text-2xs leading-4.5;
   }
 
   :where(th, td) {
-    @apply px-2 py-1 text-2xs leading-4;
+    @apply px-2.5 py-1.5 text-2xs leading-4.5;
   }
 }
 
@@ -231,10 +279,12 @@
 
 /* The first and last blocks keep no outer margin, so a message's own padding is all around its
    text: one paragraph sits in its bubble as a request's text does. */
-.markdown-content[data-markdown-density] > :first-child {
+.markdown-content[data-markdown-density] > :first-child,
+.markdown-content[data-markdown-density] > .markdown-block:first-child > :first-child {
   @apply mt-0;
 }
 
-.markdown-content[data-markdown-density] > :last-child {
+.markdown-content[data-markdown-density] > :last-child,
+.markdown-content[data-markdown-density] > .markdown-block:last-child > :last-child {
   @apply mb-0;
 }

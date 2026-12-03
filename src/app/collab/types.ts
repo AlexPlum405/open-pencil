@@ -35,6 +35,8 @@ export interface CollabState {
   peers: RemotePeer[]
   localName: string
   localColor: Color
+  /** Optional user-uploaded avatar data URL kept locally across sessions. */
+  localAvatar?: string | null
   /** Whether the person has set their own name rather than joining as a generated one. */
   hasChosenName: boolean
 }
@@ -47,5 +49,6 @@ export const DEFAULT_COLLAB_STATE: CollabState = {
   peers: [],
   localName: '',
   localColor: { r: 0.5, g: 0.5, b: 0.5, a: 1 },
+  localAvatar: null,
   hasChosenName: false
 }

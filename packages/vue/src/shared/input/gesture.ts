@@ -1,9 +1,10 @@
 import { useEventListener } from '@vueuse/core'
-import { computed, type Ref } from 'vue'
+import { computed, onScopeDispose, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 
-import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
+import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
+import { getEditorFrameScheduler } from '#vue/shared/input/raf-scheduler'
 import { PINCH_SCALE_EXPONENT } from '#vue/shared/input/wheel'
 
 /**
@@ -18,7 +19,10 @@ export function setupGestureZoom(
   zoomSpeed: () => number = () => 1
 ) {
   const surface = computed(() => canvasRef.value?.parentElement ?? null)
+  const { navigate, scheduleSettle, scheduleAfterPause } = useNavigationSettle(editor)
+  const frameScheduler = getEditorFrameScheduler(editor)
   let gestureStartZoom = 1
+  let gestureRect: { left: number; top: number } | null = null
   let pendingGesture: { scale: number; sx: number; sy: number } | null = null
 
   function flushGesture() {
@@ -31,9 +35,12 @@ export function setupGestureZoom(
       sx,
       sy
     )
+    scheduleAfterPause()
   }
 
-  const gestureScheduler = createRafScheduler(flushGesture)
+  onScopeDispose(() => {
+    frameScheduler.cancelBeforeRender(flushGesture)
+  })
 
   useEventListener(
     surface,
@@ -41,6 +48,9 @@ export function setupGestureZoom(
     (e: Event) => {
       e.preventDefault()
       gestureStartZoom = editor.state.zoom
+      const rect = canvasRef.value?.getBoundingClientRect()
+      gestureRect = rect ? { left: rect.left, top: rect.top } : null
+      navigate('zoom', performance.now())
     },
     { passive: false }
   )
@@ -52,13 +62,14 @@ export function setupGestureZoom(
       const ge = e as GestureEvent
       const canvas = canvasRef.value
       if (!canvas) return
-      const rect = canvas.getBoundingClientRect()
+      const rect = gestureRect ?? canvas.getBoundingClientRect()
+      navigate('zoom', performance.now())
       pendingGesture = {
         scale: ge.scale,
         sx: ge.clientX - rect.left,
         sy: ge.clientY - rect.top
       }
-      gestureScheduler.schedule()
+      frameScheduler.scheduleBeforeRender(flushGesture)
     },
     { passive: false }
   )
@@ -67,6 +78,10 @@ export function setupGestureZoom(
     'gestureend' as keyof HTMLElementEventMap,
     (e: Event) => {
       e.preventDefault()
+      gestureRect = null
+      frameScheduler.cancelBeforeRender(flushGesture)
+      if (pendingGesture) flushGesture()
+      scheduleSettle()
     },
     { passive: false }
   )

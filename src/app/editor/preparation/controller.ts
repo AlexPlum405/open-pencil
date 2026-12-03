@@ -45,6 +45,8 @@ export interface EditorPreparationControllerOptions {
 
 export interface EditorPreparationController {
   begin(options: BeginEditorPreparation): EditorPreparationHandle
+  /** Cancels the active preparation, if any, without starting a new overlay. */
+  cancelActive(reason?: EditorPreparationCancelReason): void
   /** A frame of these versions is fully shown; `render:presented` reports it from canvases. */
   acknowledgePresentation(versions: RenderVersions): void
   /** A frame of these versions drew more; `render:progressed` reports it from canvases. */
@@ -169,8 +171,10 @@ export function createEditorPreparationController(
         if (activeCancel === cancel) activeCancel = null
       }
 
+      let cancelReason: EditorPreparationCancelReason | null = null
       const cancel = (reason: EditorPreparationCancelReason = 'user') => {
         if (!isActive(id)) return
+        cancelReason = reason
         abort.abort()
         clear()
         events?.emit('preparation:finished', { id, kind, status: 'cancelled', reason })
@@ -180,6 +184,9 @@ export function createEditorPreparationController(
       return {
         id,
         signal: abort.signal,
+        get cancelReason() {
+          return cancelReason
+        },
         update(update: EditorPreparationUpdate) {
           if (!isActive(id) || abort.signal.aborted) return
           const hasProgress =
@@ -217,6 +224,9 @@ export function createEditorPreparationController(
         },
         cancel
       }
+    },
+    cancelActive(reason: EditorPreparationCancelReason = 'superseded') {
+      activeCancel?.(reason)
     },
     acknowledgePresentation,
     acknowledgeProgress,

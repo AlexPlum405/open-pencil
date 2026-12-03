@@ -97,6 +97,25 @@ export interface PreparedGraphFonts extends DocumentFontStatus {
  * the text as it is, or as a write is about to make it. Resolves to whether that changed any face
  * the text draws with.
  */
+/** Characters used by each `(family, style)` face across `nodes`, so one face does not ask for another face's scripts. */
+function collectFaceCharacters(nodes: readonly SceneNode[]): Map<string, Set<string>> {
+  const faceCharacters = new Map<string, Set<string>>()
+  for (const node of nodes) {
+    if (node.type !== 'TEXT') continue
+    const nodeChars = collectFontRequirements([node]).characters
+    for (const { family, style } of collectNodeFontFaceRefs(node)) {
+      const key = `${family}\u0000${style}`
+      let chars = faceCharacters.get(key)
+      if (!chars) {
+        chars = new Set<string>()
+        faceCharacters.set(key, chars)
+      }
+      for (const character of nodeChars) chars.add(character)
+    }
+  }
+  return faceCharacters
+}
+
 export async function prepareTextFonts(
   nodes: readonly SceneNode[],
   options: PrepareGraphFontsOptions = {}
@@ -117,20 +136,38 @@ export async function prepareTextFonts(
     requirements.nodes.flatMap(collectNodeFontFaceRefs),
     ({ family, style }) => `${family}\u0000${style}`
   )
+  const faceCharacters = collectFaceCharacters(requirements.nodes)
+  const extraCharacters = options.extraCharacters ?? ''
   const generationBefore = fontManager.generation()
   let completed = 0
-  onProgress?.({ phase: 'resolving-fonts', detail: label, completed, total: faces.length })
-  const loadFace = async ({ family, style }: { family: string; style: string }) => {
-    signal?.throwIfAborted()
-    await load(family, style, requirements.characters, signal)
-    signal?.throwIfAborted()
-    completed++
+  const activeFaces = new Set<string>()
+  const reportFaceProgress = () => {
+    const active = activeFaces.values().next().value
     onProgress?.({
       phase: 'resolving-fonts',
-      detail: `${family} ${style}`,
+      detail: active ?? label,
       completed,
       total: faces.length
     })
+  }
+  reportFaceProgress()
+  const loadFace = async ({ family, style }: { family: string; style: string }) => {
+    signal?.throwIfAborted()
+    const faceLabel = `${family} ${style}`
+    const faceChars = faceCharacters.get(`${family}\u0000${style}`)
+    const characters = uniq(
+      Array.from(`${faceChars ? Array.from(faceChars).join('') : ''}${extraCharacters}`)
+    ).join('')
+    activeFaces.add(faceLabel)
+    reportFaceProgress()
+    try {
+      await load(family, style, characters, signal)
+      signal?.throwIfAborted()
+      completed++
+    } finally {
+      activeFaces.delete(faceLabel)
+      reportFaceProgress()
+    }
   }
   const limited = <Item>(run: (item: Item) => Promise<unknown>) =>
     options.concurrency ? limitAsync(run, options.concurrency) : run

@@ -44,6 +44,7 @@ export {
   getTabById,
   getTabForStore,
   getTabsSnapshot,
+  onTabBeforeClose,
   openNewFileTab,
   openRecoveryIds,
   prepareForClose,

@@ -34,7 +34,14 @@ const label = computed(() => {
 </script>
 
 <template>
-  <div v-if="parts.length <= INLINE_CALLS" class="space-y-1.5">
+  <div
+    v-if="parts.length <= INLINE_CALLS"
+    :class="
+      parts.length > 1
+        ? 'ms-2 space-y-0.5 border-s border-(--chat-timeline-rail) ps-2.5'
+        : 'space-y-0.5'
+    "
+  >
     <ChatToolCallCard
       v-for="part in parts"
       :key="part.toolCallId"
@@ -42,16 +49,16 @@ const label = computed(() => {
       :undone="undone?.has(part.toolCallId)"
     />
   </div>
-  <div v-else class="space-y-1.5">
+  <div v-else class="space-y-1">
     <CollapsibleRoot :class="ui.root()" data-slot="chat-tool-group">
       <CollapsibleTrigger :class="ui.trigger()" :aria-label="label">
-        <icon-lucide-list-checks :class="ui.icon()" aria-hidden="true" />
+        <icon-ph-stack :class="ui.icon()" aria-hidden="true" />
         <span :class="ui.names()" aria-hidden="true">{{ names }}</span>
         <AppBadge v-if="failed" :ui="{ base: ui.failed() }" aria-hidden="true">
           {{ ai.toolStepsFailed({ count: failed }) }}
         </AppBadge>
         <AppBadge aria-hidden="true">{{ earlier.length }}</AppBadge>
-        <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
+        <icon-ph-caret-down :class="ui.chevron()" aria-hidden="true" />
       </CollapsibleTrigger>
       <CollapsibleContent :class="collapsibleContentMotion">
         <div :class="ui.items()">

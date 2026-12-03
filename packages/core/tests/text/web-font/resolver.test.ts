@@ -223,4 +223,140 @@ describe('web fonts', () => {
       )
     ).toBe(false)
   })
+
+  test('cools down an unreachable provider and falls over to the next without stalling again', async () => {
+    const family = 'Failover Sans'
+    const woff2 = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Faces.woff2')).arrayBuffer()
+    const id = 'failover-sans'
+    let googleHits = 0
+    const resolver = new WebFontResolver()
+    resolver.setEnabled({ google: true, fontsource: true })
+    resolver.setRemoteFetch(async (input) => {
+      const url = String(input)
+      if (url.includes('fonts.google.com') || url.includes('fonts.googleapis.com')) {
+        googleHits++
+        throw new TypeError('network unreachable')
+      }
+      if (url === 'https://api.fontsource.org/v1/fonts') {
+        return Response.json([
+          {
+            id,
+            family,
+            subsets: ['latin'],
+            weights: [400],
+            styles: ['normal'],
+            defSubset: 'latin',
+            variable: false,
+            category: 'sans-serif'
+          }
+        ])
+      }
+      if (url === `https://api.fontsource.org/v1/fonts/${id}`) {
+        return Response.json({
+          unicodeRange: { latin: 'U+0000-00ff' },
+          variants: {
+            400: {
+              normal: {
+                latin: {
+                  url: {
+                    woff2: `https://cdn.jsdelivr.net/fontsource/fonts/${id}@latest/latin-400-normal.woff2`
+                  }
+                }
+              }
+            }
+          }
+        })
+      }
+      if (url.startsWith('https://cdn.jsdelivr.net/')) {
+        return new Response(woff2.slice(0))
+      }
+      return new Response(null, { status: 404 })
+    })
+
+    const startedAt = performance.now()
+    const first = await resolver.fetchFont([family], 'Regular', 'abc')
+    expect(first?.provider).toBe('fontsource')
+    const hitsAfterFirst = googleHits
+    expect(hitsAfterFirst).toBeGreaterThan(0)
+    // Fail-fast aborts before unifont's 3x1000ms retry loop runs.
+    expect(hitsAfterFirst).toBeLessThanOrEqual(2)
+    expect(performance.now() - startedAt).toBeLessThan(1_500)
+
+    // Google is now cooling down: subsequent lookups skip it immediately.
+    await resolver.fetchFont(['Another Missing Font'], 'Regular', 'abc')
+    expect(googleHits).toBe(hitsAfterFirst)
+  })
+
+  test('demotes unreachable providers and honors persisted provider order on cold start', async () => {
+    const family = 'Order Test Sans'
+    const woff2 = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Faces.woff2')).arrayBuffer()
+    const id = 'order-test-sans'
+    const orderUpdates: string[][] = []
+    const resolver = new WebFontResolver()
+    resolver.setEnabled({ google: true, fontsource: true })
+    resolver.onProviderOrderChange((order) => orderUpdates.push(order))
+    const createStaticFontsourceFetch =
+      (onGoogle: () => void) => async (input: string | URL | Request) => {
+        const url = String(input)
+        if (url.includes('fonts.google.com') || url.includes('fonts.googleapis.com')) {
+          onGoogle()
+          throw new TypeError('network unreachable')
+        }
+        if (url === 'https://api.fontsource.org/v1/fonts') {
+          return Response.json([
+            {
+              id,
+              family,
+              subsets: ['latin'],
+              weights: [500],
+              styles: ['normal'],
+              defSubset: 'latin',
+              variable: false,
+              category: 'monospace'
+            }
+          ])
+        }
+        if (url === `https://api.fontsource.org/v1/fonts/${id}`) {
+          return Response.json({
+            unicodeRange: { latin: 'U+0000-00ff' },
+            variants: {
+              500: {
+                normal: {
+                  latin: {
+                    url: {
+                      woff2: `https://cdn.jsdelivr.net/fontsource/fonts/${id}@latest/latin-500-normal.woff2`
+                    }
+                  }
+                }
+              }
+            }
+          })
+        }
+        if (url.startsWith('https://cdn.jsdelivr.net/')) return new Response(woff2.slice(0))
+        return new Response(null, { status: 404 })
+      }
+    resolver.setRemoteFetch(createStaticFontsourceFetch(() => undefined))
+
+    const resolved = await resolver.fetchFont([family], 'Medium', 'Hello你好')
+    expect(resolved?.provider).toBe('fontsource')
+    expect(resolved?.characterSubset).toBe(false)
+    expect(resolved?.uncoveredRanges).toEqual([])
+    expect(orderUpdates.at(-1)?.[0]).toBe('fontsource')
+    expect(orderUpdates.at(-1)?.at(-1)).toBe('google')
+
+    // A fresh resolver initialized with the persisted order never contacts google first.
+    let coldStartGoogleHits = 0
+    const nextResolver = new WebFontResolver()
+    nextResolver.setEnabled({ google: true, fontsource: true })
+    nextResolver.setProviderOrder(orderUpdates.at(-1) ?? [])
+    nextResolver.setRemoteFetch(
+      createStaticFontsourceFetch(() => {
+        coldStartGoogleHits++
+      })
+    )
+
+    const coldResolved = await nextResolver.fetchFont([family], 'Medium', 'World世界')
+    expect(coldResolved?.provider).toBe('fontsource')
+    expect(coldStartGoogleHits).toBe(0)
+  })
 })
