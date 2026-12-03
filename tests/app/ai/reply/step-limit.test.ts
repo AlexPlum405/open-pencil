@@ -51,10 +51,29 @@ test('stop condition, warnings and limit detection share the budget captured per
   )
   let calls = 0
   const model = new MockLanguageModelV4({
-    doStream: async () => {
+    doStream: async (options) => {
       calls++
       // Changing Settings while streaming must only affect the next message.
       maxAgentSteps.value = 1
+      // The step after the budget hands off with tools off; the model answers in text.
+      if (options.toolChoice?.type === 'none') {
+        return {
+          stream: simulateReadableStream({
+            initialDelayInMs: null,
+            chunkDelayInMs: null,
+            chunks: [
+              { type: 'text-start', id: `summary-${calls}` },
+              { type: 'text-delta', id: `summary-${calls}`, delta: 'Wrapped up.' },
+              { type: 'text-end', id: `summary-${calls}` },
+              {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage: MOCK_USAGE
+              }
+            ]
+          })
+        }
+      }
       return {
         stream: simulateReadableStream({
           initialDelayInMs: null,
@@ -107,16 +126,19 @@ test('stop condition, warnings and limit detection share the budget captured per
       }
     }
     await send()
-    expect(calls).toBe(2)
+    // Two tool steps plus the text-only handoff that closes the run.
+    expect(calls).toBe(3)
     expect(
       JSON.stringify(model.doStreamCalls[1]?.prompt.filter((message) => message.role === 'tool'))
     ).toContain('out of 2')
+    expect(model.doStreamCalls[2]?.toolChoice).toEqual({ type: 'none' })
     expect(didHitStepLimit(store)).toBe(true)
     maxAgentSteps.value = 100
     expect(didHitStepLimit(store)).toBe(true)
     maxAgentSteps.value = 1
     await send()
-    expect(calls).toBe(3)
+    // One tool step a message allows, plus its handoff.
+    expect(calls).toBe(5)
     expect(didHitStepLimit(store)).toBe(true)
   } finally {
     appPreferences.value = previousPreferences

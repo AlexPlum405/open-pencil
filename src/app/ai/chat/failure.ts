@@ -77,6 +77,37 @@ export function isInsufficientCreditError(error: unknown): boolean {
   ].some((phrase) => text.includes(phrase))
 }
 
+/** Errors that mean the machine has no path to the provider at all. */
+const UNREACHABLE_CODES = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ENETDOWN'
+])
+
+function networkCode(error: unknown): string | null {
+  let current: unknown = error
+  for (let depth = 0; depth < 4 && typeof current === 'object' && current !== null; depth++) {
+    const value = current as { code?: unknown; errno?: unknown; cause?: unknown }
+    if (typeof value.code === 'string' && UNREACHABLE_CODES.has(value.code)) return value.code
+    if (typeof value.errno === 'string' && UNREACHABLE_CODES.has(value.errno)) return value.errno
+    current = value.cause
+  }
+  return null
+}
+
+/**
+ * The machine has no network path to the provider: DNS could not resolve it, or there is no
+ * route. These tend to outlast a normal retry allowance (a router restart, a VPN switch), so the
+ * transport retries them on their own budget instead of failing a long reply.
+ */
+export function isUnreachableProviderError(error: unknown): boolean {
+  if (networkCode(error) !== null) return true
+  const text = normalizedErrorText(error)
+  return [...UNREACHABLE_CODES].some((code) => text.includes(code.toLowerCase()))
+}
+
 /**
  * The request held more than the model reads: HTTP 413, or the code and wording providers give a
  * prompt past the context window (OpenAI `context_length_exceeded`, Anthropic "prompt is too

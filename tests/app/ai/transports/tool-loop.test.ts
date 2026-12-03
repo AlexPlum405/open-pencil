@@ -428,3 +428,48 @@ test('Stop ends a reply whose context-limit lookup has not answered', async () =
     store.dispose()
   }
 })
+
+test('a reply cut off at the output limit continues, twice at most, with a split-it-up message', async () => {
+  const store = createEditorStore()
+  try {
+    let calls = 0
+    const model = new MockLanguageModelV4({
+      doStream: async () => {
+        calls++
+        const id = `part-${calls}`
+        return {
+          stream: simulateReadableStream({
+            initialDelayInMs: null,
+            chunkDelayInMs: null,
+            chunks: [
+              { type: 'text-start', id },
+              { type: 'text-delta', id, delta: 'Part' },
+              { type: 'text-end', id },
+              {
+                type: 'finish',
+                finishReason: { unified: 'length', raw: undefined },
+                usage: MOCK_USAGE
+              }
+            ]
+          })
+        }
+      }
+    })
+    const transport = createToolLoopTransport({
+      store,
+      providerID: 'openai',
+      model,
+      effectiveModelID: 'test',
+      maxOutputTokens: 100,
+      thinkingLevel: () => 'default'
+    })
+    await send(transport)
+    // The first two cut-offs ask for a smaller continuation; the third has no allowance left.
+    expect(calls).toBe(3)
+    expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('output token limit')
+    expect(JSON.stringify(model.doStreamCalls[2]?.prompt)).toContain('output token limit')
+    expect(currentRun(store).active).toBe(false)
+  } finally {
+    store.dispose()
+  }
+})

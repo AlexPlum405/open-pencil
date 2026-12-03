@@ -1,13 +1,31 @@
 import { useEventListener } from '@vueuse/core'
-import { createUIMessageStream, DirectChatTransport, stepCountIs, ToolLoopAgent } from 'ai'
-import type { ChatTransport, LanguageModel, ToolExecutionOptions, UIMessage } from 'ai'
+import {
+  experimental_createSteering as createSteering,
+  convertToModelMessages,
+  createUIMessageStream,
+  stepCountIs,
+  toUIMessageStream,
+  ToolLoopAgent,
+  wrapLanguageModel
+} from 'ai'
+import type {
+  ChatTransport,
+  Experimental_Steering as Steering,
+  LanguageModel,
+  ModelMessage,
+  ToolExecutionOptions,
+  ToolLoopAgentSettings,
+  UIMessage
+} from 'ai'
 import { toMerged } from 'es-toolkit'
 
 import type { AIProviderID, ReasoningEffort } from '@open-pencil/core/constants'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import type { ContextLimits } from '@/app/ai/chat/compaction/limits'
 import { messagesSinceCompaction } from '@/app/ai/chat/compaction/marker'
 import { createStepCompaction } from '@/app/ai/chat/compaction/steps'
+import { isUnreachableProviderError } from '@/app/ai/chat/failure'
 import { resumableTransport } from '@/app/ai/chat/history/continuation'
 import type { ReplyUsage } from '@/app/ai/chat/metadata'
 import { maxAgentSteps } from '@/app/ai/chat/preferences'
@@ -32,11 +50,81 @@ import {
 import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { encodeWebPModelImage } from '@/app/ai/tools/model-image'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
+import { repairInvalidToolCall } from '@/app/ai/transports/tool-input-repair'
 import { recordModelStepCompleted } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
+import { scrubDiagnosticText } from '@/app/diagnostics/scrub'
 import type { getActiveEditorStore } from '@/app/editor/active-store'
 
+import maxStepsText from './max-steps.md?raw'
+
 type EditorStore = ReturnType<typeof getActiveEditorStore>
+
+const MAX_OUTPUT_LIMIT_CONTINUES = 2
+const OUTPUT_LIMIT_CONTINUE =
+  'Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller tool calls and reissue any call whose arguments were cut off.'
+
+const MAX_STEPS_PROMPT = maxStepsText.trim()
+
+/** A model call options type, so the transport can pass a steering object per reply. */
+type ToolLoopCallOptions = { experimental_steering: Steering }
+
+/**
+ * `streamRetries` is forwarded to `streamText` at runtime, but the agent's settings type leaves it
+ * out; the intersection keeps the rest of the settings checked.
+ */
+type ToolLoopAgentConfig = ToolLoopAgentSettings<ToolLoopCallOptions> & { streamRetries: number }
+
+const UNREACHABLE_RETRY_MS = 60 * 60 * 1000
+const UNREACHABLE_RETRY_GAP_MAX_MS = 30_000
+
+function abortReason(signal: AbortSignal): Error {
+  return signal.reason instanceof Error ? signal.reason : new Error('The reply was cancelled')
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortReason(signal))
+      return
+    }
+    const stop = () => {
+      clearTimeout(timer)
+      if (signal) reject(abortReason(signal))
+      else reject(new Error('The reply was cancelled'))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', stop, { once: true })
+  })
+}
+
+/** A model that keeps trying while the machine has no path to the provider. */
+function retryingModel(model: LanguageModel): LanguageModel {
+  // A gateway model id is resolved to a model object before it reaches the transport.
+  if (typeof model === 'string') return model
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      wrapStream: async ({ doStream, params }) => {
+        const started = Date.now()
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await doStream()
+          } catch (error) {
+            if (!isUnreachableProviderError(error)) throw error
+            const elapsed = Date.now() - started
+            if (elapsed >= UNREACHABLE_RETRY_MS) throw error
+            const delay = Math.min(UNREACHABLE_RETRY_GAP_MAX_MS, 2_000 * 2 ** attempt)
+            await sleep(delay, params.abortSignal)
+          }
+        }
+      }
+    }
+  })
+}
 
 export type ToolLoopTransportOptions = {
   store: EditorStore
@@ -127,13 +215,41 @@ export function createToolLoopTransport({
   // The last step's tokens: what the reply's final request held, which the next one starts from.
   let lastStep: { inputTokens: number; outputTokens: number } | null = null
   let firstRequestTokens: number | undefined
+  // The output-limit continuation count for the reply in progress; reset for each message.
+  let lengthContinues = 0
+  let steering: Steering | null = null
   const stepCompaction = createStepCompaction(model, contextLimits)
-  const agent = new ToolLoopAgent({
-    model,
+  const agentSettings: ToolLoopAgentConfig = {
+    model: retryingModel(model),
     instructions: designPrompt,
     tools,
     maxOutputTokens,
-    prepareStep: (step) => stepCompaction.prepareStep(step),
+    // A provider error after streaming starts reruns only the current step, preserving the
+    // earlier steps and their tool results. Omitted, the AI SDK's default is to stop.
+    streamRetries: 2,
+    // Transient request failures get five attempts; an unreachable host is retried for longer by
+    // `retryingModel` instead of ending a long reply after three quick tries.
+    maxRetries: 5,
+    repairToolCall: repairInvalidToolCall,
+    prepareStep: async (step) => {
+      const compacted = await stepCompaction.prepareStep(step)
+      const limit = currentRun(store).maxSteps
+      if (step.stepNumber < limit) return compacted
+      // The step after the budget is a text-only handoff, not another turn of tool calls whose
+      // writes the run would have to refuse.
+      const messages = compacted?.messages ?? step.messages
+      return {
+        ...compacted,
+        toolChoice: 'none',
+        messages: [
+          ...messages,
+          {
+            role: 'user',
+            content: [{ type: 'text', text: MAX_STEPS_PROMPT }]
+          } satisfies ModelMessage
+        ]
+      }
+    },
     // Kept only to fingerprint each step's request for its trace.
     include: { requestMessages: recorder !== undefined },
     prepareCall: (options) => {
@@ -150,16 +266,35 @@ export function createToolLoopTransport({
       return {
         ...options,
         instructions,
-        stopWhen: [stepCountIs(currentRun(store).maxSteps), () => yieldWhen()],
+        // One more step than the budget, so the last step can be the text-only handoff.
+        stopWhen: [stepCountIs(currentRun(store).maxSteps + 1), () => yieldWhen()],
         tools: offered,
         maxOutputTokens,
         ...callSettings(providerID, cacheProviderOptions, thinkingLevel(), minReasoningEffort)
       }
     },
-    onFinish: () => {
+    onAbort: () => {
       preview.clear()
       endRun(store, run)
-      recording?.end('completed')
+      recording?.end('stopped')
+    },
+    onError: (event) => {
+      handleError(event.error)
+    },
+    onEnd: (event) => {
+      preview.clear()
+      endRun(store, run)
+      if (event.finishReason === 'length' || event.finishReason === 'interrupted') {
+        recording?.fail(
+          new Error(
+            event.finishReason === 'length'
+              ? 'The reply hit the output token limit'
+              : 'The reply stream ended before it finished'
+          )
+        )
+      } else {
+        recording?.end('completed')
+      }
     },
     onStepFinish: (step) => {
       const { usage } = step
@@ -171,6 +306,17 @@ export function createToolLoopTransport({
       preview.clear()
       recordStep(store)
       recording?.step(step)
+      if (step.finishReason === 'length') {
+        if (lengthContinues < MAX_OUTPUT_LIMIT_CONTINUES) {
+          lengthContinues++
+          // Queued now, delivered at the step boundary; awaiting would wait for that boundary.
+          void steering?.steer(OUTPUT_LIMIT_CONTINUE, {
+            id: `output-limit-${step.stepNumber}-${lengthContinues}`
+          })
+        }
+      } else {
+        lengthContinues = 0
+      }
       recordModelStepCompleted(
         {
           provider: providerID,
@@ -183,35 +329,57 @@ export function createToolLoopTransport({
         diagnosticContext
       )
     }
-  })
+  }
+  const agent = new ToolLoopAgent<ToolLoopCallOptions>(agentSettings)
 
   function handleError(error: unknown): string {
     preview.clear()
     endRun(store, run)
     recording?.fail(error)
     onError?.(error)
-    return 'The provider rejected the request.'
+    // The text reaches the transcript's tool errors, so it must say what actually happened.
+    const detail = scrubDiagnosticText(errorMessage(error)).trim()
+    return detail ? detail.slice(0, 600) : 'The provider rejected the request.'
   }
-  const transport = new DirectChatTransport({
-    agent,
-    onError: handleError,
-    // The reply keeps its tokens, which the transcript shows and the context meter reads.
-    messageMetadata: ({ part }) => {
-      const compacted = stepCompaction.metadataFor(part)
-      if (compacted) return compacted
-      if (part.type !== 'finish' || !lastStep) return undefined
-      const usage: ReplyUsage = {
-        contextTokens: lastStep.inputTokens + lastStep.outputTokens,
-        firstRequestTokens,
-        inputTokens: part.totalUsage.inputTokens ?? 0,
-        outputTokens: part.totalUsage.outputTokens ?? 0,
-        cacheReadTokens: part.totalUsage.inputTokenDetails.cacheReadTokens ?? null
+
+  function transportFor(currentSteering: Steering): ChatTransport<UIMessage> {
+    return {
+      async sendMessages({ messages, abortSignal }) {
+        const result = await agent.stream({
+          prompt: await convertToModelMessages(messages, { tools }),
+          abortSignal,
+          experimental_steering: currentSteering
+        } as Parameters<typeof agent.stream>[0] & { experimental_steering: Steering })
+        return toUIMessageStream({
+          originalMessages: messages,
+          stream: result.stream,
+          tools,
+          onError: handleError,
+          // The reply keeps its tokens, which the transcript shows and the context meter reads.
+          messageMetadata: ({ part }) => {
+            const compacted = stepCompaction.metadataFor(part)
+            if (compacted) return compacted
+            if (part.type !== 'finish' || !lastStep) return undefined
+            const usage: ReplyUsage = {
+              contextTokens: lastStep.inputTokens + lastStep.outputTokens,
+              firstRequestTokens,
+              inputTokens: part.totalUsage.inputTokens ?? 0,
+              outputTokens: part.totalUsage.outputTokens ?? 0,
+              cacheReadTokens: part.totalUsage.inputTokenDetails.cacheReadTokens ?? null
+            }
+            return { usage }
+          }
+        })
+      },
+      // A reply runs in this window, so there is no stream to reconnect to after a reload.
+      async reconnectToStream() {
+        return null
       }
-      return { usage }
     }
-  }) as ChatTransport<UIMessage>
+  }
   return resumableTransport({
-    reconnectToStream: (options) => transport.reconnectToStream(options),
+    // A reply runs in this window, so there is no stream to reconnect to after a reload.
+    reconnectToStream: async () => null,
     async sendMessages(sent) {
       // A compacted conversation reaches the model as its summary and what followed it.
       const options = { ...sent, messages: messagesSinceCompaction(sent.messages) }
@@ -220,6 +388,8 @@ export function createToolLoopTransport({
       run = started
       lastStep = null
       firstRequestTokens = undefined
+      lengthContinues = 0
+      steering = createSteering()
       await stepCompaction.begin(options.messages, options.abortSignal)
       await skills.refresh()
       offeredSkills = modelSkills()
@@ -251,6 +421,7 @@ export function createToolLoopTransport({
       const { abortSignal } = options
       if (abortSignal?.aborted) stop()
       else if (abortSignal) useEventListener(abortSignal, 'abort', stop)
+      const transport = transportFor(steering)
       // DirectChatTransport handles error chunks, but not a rejected underlying stream.
       return createUIMessageStream<UIMessage>({
         execute: async ({ writer }) => {

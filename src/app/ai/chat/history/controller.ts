@@ -36,17 +36,25 @@ export function createConversationHistory<TChat extends HistoryChat>(
   const operations = createMutex()
   let disposed = false
   let disposal: Promise<void> | null = null
-  const session = createHistorySession(() => runtime.resetChat())
-  const { flush, storageError } = createHistoryPersistence({
+  /** Replies that keep running while another conversation is on screen. */
+  const parked = new Map<string, { chat: TChat; editor: ChatDocumentEditor }>()
+  const session = createHistorySession<TChat>((id) => runtime.resetChat(id))
+  const { flush, saveInBackground, storageError } = createHistoryPersistence({
     store,
     current,
     messages,
     readOnly,
     refresh,
-    content: () => ({
-      messages: session.chat?.messages ?? messages.value,
-      interrupted: session.interrupted
-    })
+    content: () => {
+      const id = current.value?.id
+      return {
+        messages: session.chat?.messages ?? messages.value,
+        interrupted:
+          Boolean(id && runtime.interrupted?.(id)) ||
+          session.chat?.status === 'submitted' ||
+          session.chat?.status === 'streaming'
+      }
+    }
   })
 
   function serialize<T>(run: () => Promise<T>): Promise<T> {
@@ -65,19 +73,98 @@ export function createConversationHistory<TChat extends HistoryChat>(
   }
   function detach() {
     chatEnded.value = false
-    return session.detach(flush)
+    // The conversation on screen keeps what its chat wrote, even if saving it fails.
+    const chat = session.chat
+    if (chat && !readOnly.value) messages.value = chat.messages
+    return session.detach()
   }
 
-  async function activate(conversation: Conversation) {
+  /** Saves a conversation as it runs, whether or not it is the one on screen. */
+  function saveFor(
+    chat: TChat,
+    conversation: Conversation
+  ): (wasInterrupted?: boolean) => Promise<void> {
+    return async (wasInterrupted?: boolean) => {
+      const id = conversation.id
+      const interrupted =
+        wasInterrupted === true ||
+        Boolean(runtime.interrupted?.(id)) ||
+        chat.status === 'submitted' ||
+        chat.status === 'streaming'
+      if (current.value?.id === id && current.value.interrupted !== interrupted) {
+        current.value = { ...current.value, interrupted }
+        session.restoreInterrupted(interrupted)
+      }
+      // The open copy carries changes made since attaching, such as its agent session.
+      const active = current.value?.id === id
+      const base = (active ? current.value : null) ?? conversation
+      await saveInBackground(id, { messages: chat.messages, interrupted }, base, active)
+    }
+  }
+
+  /**
+   * Keeps the chat on screen running after another conversation replaces it, so a long reply
+   * survives switching tabs or opening another conversation.
+   */
+  async function parkCurrent(): Promise<void> {
+    // An agent chat owns a process and its document's tools; only a direct chat runs in the
+    // background safely, while another document is on screen.
+    if (runtime.backend() !== 'direct') {
+      await detach()
+      return
+    }
+    const chat = session.chat
+    const conversation = current.value
+    if (chat && conversation && !readOnly.value) {
+      // The editor that owns the conversation, not the one that replaced it a moment ago.
+      parked.set(conversation.id, { chat, editor: owner?.deref() ?? runtime.getEditor() })
+      // The draft stays on screen if saving it fails, with what the chat already wrote.
+      messages.value = chat.messages
+    }
+    await session.park()
+  }
+
+  /** A parked chat this editor still owns, ready to show again; one from a closed tab is stopped. */
+  async function takeParked(conversationId: string): Promise<TChat | null> {
+    const entry = parked.get(conversationId)
+    if (!entry) return null
+    parked.delete(conversationId)
+    if (entry.editor === runtime.getEditor()) return entry.chat
+    await session.release(entry.chat)
+    return null
+  }
+
+  /** Watches a chat for the conversation it runs, so every change of it is saved. */
+  function watchChat(chat: TChat, conversation: Conversation): void {
+    session.attach(
+      chat,
+      conversation.id,
+      saveFor(chat, conversation),
+      () => void nameConversation()
+    )
+  }
+
+  async function activate(conversation: Conversation, liveChat?: TChat | null) {
     const editor = runtime.getEditor()
     owner = new WeakRef(editor)
     ownerRecoveryId = editor.getRecoveryId()
-    session.restoreInterrupted(conversation.interrupted)
     readOnly.value = conversation.documentId !== chatDocumentId(editor)
     current.value = conversation
     messages.value = restoreMessages(conversation.messages)
     if (conversation.messages.length || conversation.titleSource !== 'fallback') {
       await store.select(conversation.documentId, conversation.id)
+    }
+    if (liveChat) {
+      // The reply kept running while this conversation was away: show it as it is now.
+      const interrupted =
+        Boolean(runtime.interrupted?.(conversation.id)) ||
+        liveChat.status === 'submitted' ||
+        liveChat.status === 'streaming'
+      if (conversation.interrupted !== interrupted) {
+        current.value = { ...conversation, interrupted }
+      }
+      session.restoreInterrupted(interrupted)
+      watchChat(liveChat, conversation)
     }
   }
 
@@ -128,11 +215,12 @@ export function createConversationHistory<TChat extends HistoryChat>(
       ownerRecoveryId = editor.getRecoveryId()
       return
     }
-    await detach()
+    await parkCurrent()
     const id = await store.getSelected(documentId)
     const conversation = id ? await store.read(id) : null
-    if (conversation?.documentId === documentId) await activate(conversation)
-    else await createDraft()
+    if (conversation?.documentId === documentId) {
+      await activate(conversation, await takeParked(conversation.id))
+    } else await createDraft()
     await refresh()
   }
 
@@ -188,6 +276,29 @@ export function createConversationHistory<TChat extends HistoryChat>(
     })
   }
 
+  /** Shows and watches the chat that continues a conversation, replacing a spent parked one. */
+  async function adoptChat(next: TChat, conversation: Conversation, resume: string | null) {
+    const entry = parked.get(conversation.id)
+    parked.delete(conversation.id)
+    // The transport changed while this conversation was parked; its old chat is spent.
+    if (entry && entry.chat !== next) await session.release(entry.chat)
+    watchChat(next, conversation)
+    // A session that missed what this chat adds must not be continued; kept until the chat starts.
+    if (conversation.agentSession && resume === null) recordAgentSession(conversation.id, null)
+  }
+
+  /** The editor changed while the chat was starting: it belongs to a document no longer open. */
+  async function stopForMovedEditor(
+    next: TChat | null,
+    conversation: Conversation | null,
+    editor: ChatDocumentEditor
+  ): Promise<boolean> {
+    if (runtime.getEditor() === editor) return false
+    await next?.stop()
+    if (conversation) await runtime.resetChat(conversation.id)
+    return true
+  }
+
   function ensureChat() {
     return serialize(async () => {
       if (disposed) return null
@@ -210,15 +321,9 @@ export function createConversationHistory<TChat extends HistoryChat>(
             chatEnded.value = true
         }
       })
-      if (runtime.getEditor() !== editor) {
-        await next?.stop()
-        await runtime.resetChat()
-        return null
-      }
+      if (await stopForMovedEditor(next, conversation, editor)) return null
       if (!next) return null
-      session.attach(next, flush, () => void nameConversation())
-      // A session that missed what this chat adds must not be continued; kept until the chat starts.
-      if (conversation?.agentSession && resume === null) recordAgentSession(conversation.id, null)
+      if (conversation) await adoptChat(next, conversation, resume)
       return next
     })
   }
@@ -232,13 +337,21 @@ export function createConversationHistory<TChat extends HistoryChat>(
    */
   function dispose(): Promise<void> {
     disposed = true
-    return (disposal ??= serialize(detach).catch((error: unknown) => {
+    return (disposal ??= serialize(async () => {
+      parked.clear()
+      try {
+        await session.detachAll()
+      } finally {
+        await runtime.resetAllChats?.()
+      }
+    }).catch((error: unknown) => {
       disposal = null
       throw error
     }))
   }
   function newChat() {
     return serialize(async () => {
+      // A new chat in the same document takes this document's run; the old one stops.
       await detach()
       await createDraft()
     })
@@ -246,9 +359,15 @@ export function createConversationHistory<TChat extends HistoryChat>(
   function open(id: string) {
     return serialize(async () => {
       if (current.value?.id === id) return
-      await detach()
       const conversation = await store.read(id)
-      if (conversation) await activate(conversation)
+      if (!conversation) return
+      // Another document's conversation lets this one keep running; the same document's does not.
+      const sameDocument = conversation.documentId === current.value?.documentId
+      if (sameDocument) await detach()
+      else await parkCurrent()
+      // A conversation from another document is read-only here; its own tab keeps its chat.
+      const ownDocument = conversation.documentId === chatDocumentId(runtime.getEditor())
+      await activate(conversation, ownDocument ? await takeParked(conversation.id) : null)
     })
   }
   function rename(id: string, title: string) {
@@ -269,6 +388,9 @@ export function createConversationHistory<TChat extends HistoryChat>(
         await detach()
         current.value = null
         messages.value = []
+      } else if (parked.has(id)) {
+        parked.delete(id)
+        await session.discard(id)
       }
       await store.remove(id)
       if (!current.value) await createDraft()
@@ -289,6 +411,8 @@ export function createConversationHistory<TChat extends HistoryChat>(
     initialize,
     dispose,
     ensureChat,
+    /** The chat showing the current conversation, including one that kept running away from it. */
+    attachedChat: () => session.chat,
     flush,
     newChat,
     open,

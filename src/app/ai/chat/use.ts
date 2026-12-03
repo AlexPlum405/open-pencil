@@ -1,4 +1,5 @@
 import { useEventListener } from '@vueuse/core'
+import { computed } from 'vue'
 
 import { IS_BROWSER } from '@open-pencil/core/constants'
 
@@ -51,6 +52,8 @@ const history = createConversationHistory({
   getEditor: getActiveEditorStore,
   ensureChat: chatSession.ensureChat,
   resetChat: chatSession.resetChat,
+  resetAllChats: chatSession.resetAllChats,
+  interrupted: chatSession.interrupted,
   backend: () => {
     if (isACPProvider.value) return 'acp'
     return isHarnessProvider.value ? 'harness' : 'direct'
@@ -81,6 +84,22 @@ if (IS_BROWSER) {
   })
 }
 
+/** Whether the conversation on screen ended without finishing its reply. */
+const replyInterrupted = computed(() => {
+  const id = history.current.value?.id
+  return id ? chatSession.interrupted(id) : false
+})
+
+/** The failure of the conversation on screen, not of one still running in another tab. */
+const chatFailure = computed(() => {
+  const id = history.current.value?.id
+  return id ? chatSession.failureFor(id) : null
+})
+
+function clearChatFailure(): void {
+  chatSession.clearFailure(history.current.value?.id)
+}
+
 export function useAIChat() {
   return {
     providerID,
@@ -105,7 +124,8 @@ export function useAIChat() {
     ensureChat: history.ensureChat,
     resetChat: history.newChat,
     compactAgent: chatSession.compactAgent,
-    chatFailure: chatSession.failure,
-    clearChatFailure: chatSession.clearFailure
+    chatFailure,
+    replyInterrupted,
+    clearChatFailure
   }
 }

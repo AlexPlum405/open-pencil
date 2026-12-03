@@ -2,7 +2,7 @@ import * as v from 'valibot'
 
 import { agentStepLimitSchema } from './schema'
 
-export const DEFAULT_AGENT_STEPS = 50
+export const DEFAULT_AGENT_STEPS = 1000
 
 export function resolveAgentStepLimit(value: unknown): number {
   const result = v.safeParse(agentStepLimitSchema, value)

@@ -31,7 +31,12 @@ export interface HistoryRuntime<TChat extends HistoryChat> {
     sessionId?: string,
     agentSession?: AgentSessionLink
   ): Promise<TChat | null>
-  resetChat(): Promise<void>
+  /** Stops and forgets the chat running a conversation; other conversations keep theirs. */
+  resetChat(conversationId: string): Promise<void>
+  /** Stops every chat, for a runtime that is going away. */
+  resetAllChats?(): Promise<void>
+  /** Whether the conversation's last reply ended without finishing. */
+  interrupted?(conversationId: string): boolean
   backend(): ConversationMeta['backend']
   /** The agent the chat runs on, when it continues saved sessions. */
   resumingAgent(): ACPAgentID | null

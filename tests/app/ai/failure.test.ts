@@ -10,7 +10,8 @@ import {
   classifyAIChatError,
   classifyAIChatFinish,
   isContextLimitError,
-  isInsufficientCreditError
+  isInsufficientCreditError,
+  isUnreachableProviderError
 } from '@/app/ai/chat/failure'
 describe('AI chat failures', () => {
   test('a request past the context window is its own failure, which compaction can fix', () => {
@@ -29,6 +30,17 @@ describe('AI chat failures', () => {
     ).toBe(true)
     expect(isContextLimitError({ statusCode: 413 })).toBe(true)
     expect(isContextLimitError(new Error('Rate limit exceeded'))).toBe(false)
+  })
+
+  test('recognizes a machine with no network path to the provider', () => {
+    expect(isUnreachableProviderError({ code: 'ENOTFOUND' })).toBe(true)
+    expect(
+      isUnreachableProviderError(new Error('fetch failed', { cause: { code: 'ENETUNREACH' } }))
+    ).toBe(true)
+    expect(isUnreachableProviderError(new Error('getaddrinfo ENOTFOUND api.example.com'))).toBe(
+      true
+    )
+    expect(isUnreachableProviderError(new Error('Rate limit exceeded'))).toBe(false)
   })
 
   test('recognizes provider credit and quota failures', () => {

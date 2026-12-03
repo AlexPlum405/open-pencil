@@ -75,12 +75,12 @@ export interface ModelImage {
   mediaType: string
 }
 
-const STEP_WARNING_THRESHOLD = 5
+const STEP_WARNING_THRESHOLD = 2
 
 function appendStepWarning(result: unknown, budget: StepBudget): unknown {
   const remaining = budget.max - budget.current
   if (remaining > STEP_WARNING_THRESHOLD) return result
-  const warning = `⚠ ${remaining} steps remaining out of ${budget.max}. Wrap up: finish critical fixes, skip polish. User can send "continue" for more steps.`
+  const warning = `⚠ ${remaining} steps remaining out of ${budget.max}. Finish the current bounded step; only wrap up if the task is nearly done. The user can send "continue" for more steps.`
   if (result && typeof result === 'object' && !Array.isArray(result)) {
     return { ...result, _warning: warning }
   }

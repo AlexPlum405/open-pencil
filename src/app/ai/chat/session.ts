@@ -1,7 +1,7 @@
 import { Chat } from '@ai-sdk/vue'
 import type { ChatTransport, FinishReason, UIMessage } from 'ai'
 import type { ComputedRef, Ref } from 'vue'
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 
 import { acpAgentFor, AI_PROVIDERS } from '@open-pencil/core/constants'
 import type { AIProviderID } from '@open-pencil/core/constants'
@@ -10,7 +10,11 @@ import { agentOwnChoices, type AgentChoices } from '@/app/ai/agents/acp/options'
 import { readPiAccount } from '@/app/ai/agents/pi/settings'
 import { agentWorkspace } from '@/app/ai/agents/setup/native'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/setup/readiness'
-import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
+import {
+  classifyAIChatError,
+  classifyAIChatFinish,
+  type AIChatFailure
+} from '@/app/ai/chat/failure'
 import { notifyReplyEnded } from '@/app/ai/chat/notifications'
 import { hasSteeringMessage } from '@/app/ai/chat/queue'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
@@ -153,13 +157,20 @@ export function createChatSessionManager({
   credentialsReady,
   getActiveEditorStore
 }: ChatSessionOptions) {
-  const failure = ref<AIChatFailure | null>(null)
+  /** Failures belong to the conversation that saw them, not to whichever is on screen. */
+  const failures = shallowRef(new Map<string, AIChatFailure>())
+  /**
+   * The conversations whose last reply ended without finishing: aborted, cut off, or stopped at
+   * an output limit. The panel offers Continue instead of leaving the transcript mid-turn.
+   */
+  const interruptedReplies = shallowRef(new Set<string>())
   // Bumped by anything that changes the transport; a chat keeps the revision it was built from.
   let transportRevision = 0
-  let chatTransportRevision = 0
-  let currentChatStore: EditorStore | null = null
-  const currentChatMessages = new WeakMap<EditorStore, UIMessage[]>()
-  let chat: Chat<UIMessage> | null = null
+  /**
+   * One chat per conversation, so a reply keeps running while another tab or conversation is on
+   * screen, and continues where it was when its own comes back.
+   */
+  const chats = new Map<string, { chat: Chat<UIMessage>; store: EditorStore; revision: number }>()
   let acpTransportInstance: { destroy(): Promise<void> } | null = null
   let harnessTransportInstance: Pick<HarnessChatTransport, 'stop' | 'compact'> | null = null
   let overrideTransport: (() => ChatTransport<UIMessage>) | null = null
@@ -191,17 +202,33 @@ export function createChatSessionManager({
       isError: boolean
     }
   ): void {
-    if (isAbort) recordChatStopped(context)
+    if (isAbort || finishReason === 'interrupted') recordChatStopped(context)
     else if (!isDisconnect && !isError) {
       recordChatCompleted({ finishReason: finishReason ?? null }, context)
       trackUsage({ name: 'ai_reply_finished', provider: providerID.value })
     }
   }
 
-  function clearFailure(): void {
+  function setFailure(conversationId: string, failure: AIChatFailure): void {
+    const next = new Map(failures.value)
+    next.set(conversationId, failure)
+    failures.value = next
+  }
+
+  function clearFailure(conversationId?: string): void {
     activeProviderError = null
     activeAgentError = null
-    failure.value = null
+    const next = new Map(failures.value)
+    if (conversationId === undefined) next.clear()
+    else next.delete(conversationId)
+    failures.value = next
+  }
+
+  function markInterrupted(conversationId: string, value: boolean): void {
+    const next = new Set(interruptedReplies.value)
+    if (value) next.add(conversationId)
+    else next.delete(conversationId)
+    interruptedReplies.value = next
   }
 
   function markTransportDirty() {
@@ -331,22 +358,32 @@ export function createChatSessionManager({
 
   async function ensureChat(
     initialMessages?: UIMessage[],
-    sessionId = crypto.randomUUID(),
+    sessionId?: string,
     agentSession?: AgentSessionLink
   ): Promise<Chat<UIMessage> | null> {
     await credentialsReady
     if (!isConfigured.value) return null
 
     const store = getActiveEditorStore()
-    if (currentChatStore && chat) {
-      currentChatMessages.set(currentChatStore, chat.messages)
-    }
+    // Without a conversation, the caller works with one chat per editor that is rebuilt on changes.
+    const key = sessionId ?? 'default'
+    const diagnosticSessionId = sessionId ?? crypto.randomUUID()
+    const existing = chats.get(key)
+    if (existing?.revision === transportRevision && existing.store === store) return existing.chat
 
-    if (!chat || chatTransportRevision !== transportRevision || currentChatStore !== store) {
+    {
       // Read before building: a change while the transport loads leaves this chat out of date.
       const revision = transportRevision
-      const messages = initialMessages ?? currentChatMessages.get(store)
-      const diagnosticContext: AIDiagnosticContext = { sessionId, runId: crypto.randomUUID() }
+      const messages = initialMessages ?? existing?.chat.messages
+      if (existing) {
+        // The chat no longer fits this transport or editor; stop it before its reply goes on.
+        await existing.chat.stop().catch(() => undefined)
+        chats.delete(key)
+      }
+      const diagnosticContext: AIDiagnosticContext = {
+        sessionId: diagnosticSessionId,
+        runId: crypto.randomUUID()
+      }
       // Failures belong to the provider this chat was created for, even if the profile changes.
       const chatProviderID = providerID.value
       let transport: ChatTransport<UIMessage>
@@ -367,13 +404,15 @@ export function createChatSessionManager({
         }
       } else if (isHarnessProvider.value) {
         restAgentsOnFinish = () => restAgents('harness')
-        transport = await createActiveHarnessTransport(sessionId, diagnosticContext)
+        transport = await createActiveHarnessTransport(diagnosticSessionId, diagnosticContext)
       } else {
         transport = await createTransport(store, diagnosticContext)
       }
       const created: Chat<UIMessage> = new Chat<UIMessage>({
         transport: {
           sendMessages: (options) => {
+            markInterrupted(key, false)
+            clearFailure(key)
             diagnosticContext.runId = crypto.randomUUID()
             return transport.sendMessages(options)
           },
@@ -391,13 +430,16 @@ export function createChatSessionManager({
           const classified = classifyAIChatError(reportedError, { signInOnly })
           const refusal =
             chatProviderID === OPENPENCIL_AI_PROVIDER ? cloudCreditRefusal(reportedError) : null
-          failure.value = refusal
-            ? {
-                ...classified,
-                reason: 'cloud-credits-exhausted',
-                resetsAt: refusal.resetsAt ?? undefined
-              }
-            : classified
+          setFailure(
+            key,
+            refusal
+              ? {
+                  ...classified,
+                  reason: 'cloud-credits-exhausted',
+                  resetsAt: refusal.resetsAt ?? undefined
+                }
+              : classified
+          )
           const { errorName, errorCode, message, stack } = diagnosticErrorDetails(diagnosedError)
           recordChatFailed({ errorName, errorCode, message, stack }, diagnosticContext)
         },
@@ -405,32 +447,55 @@ export function createChatSessionManager({
           handleChatFinish(diagnosticContext, event)
           // The reply is over, however it ended; its agent rests instead of waiting it out.
           restAgentsOnFinish?.()
-          if (event.isAbort || event.isDisconnect || event.isError) {
-            void settleEndedReply(created, store, event.message.id, event.isAbort)
+          const interrupted =
+            event.isAbort ||
+            event.isDisconnect ||
+            event.isError ||
+            event.finishReason === 'interrupted' ||
+            event.finishReason === 'length'
+          if (interrupted) markInterrupted(key, true)
+          // Settle on every end, not only the ones the SDK marks as an error: a stream can end
+          // without a finish chunk, leaving a tool call that never ran in the transcript.
+          void settleEndedReply(
+            created,
+            store,
+            event.message.id,
+            event.isAbort || event.finishReason === 'interrupted'
+          )
+          const finishFailure = classifyAIChatFinish(event.finishReason)
+          if (finishFailure && !failures.value.has(key)) setFailure(key, finishFailure)
+          if (event.isAbort || event.isDisconnect) {
+            // A reply stopped by the person, or cut off with its connection, ends unannounced.
+          } else if (event.isError) {
+            if (!failures.value.has(key)) {
+              setFailure(key, {
+                reason: 'request-failed',
+                detail: 'The reply ended before it finished.'
+              })
+            }
+            void notifyReplyEnded(store, providerName(chatProviderID), null)
+          } else if (event.finishReason !== 'interrupted') {
+            void notifyReplyEnded(store, providerName(chatProviderID), event.message)
           }
-          // A reply stopped by the person, or cut off with its connection, ends unannounced.
-          if (!event.isAbort && !event.isDisconnect)
-            void notifyReplyEnded(
-              store,
-              providerName(chatProviderID),
-              event.isError ? null : event.message
-            )
         }
       })
-      chat = created
-      currentChatStore = store
-      chatTransportRevision = revision
+      chats.set(key, { chat: created, store, revision })
+      return created
     }
-    return chat
   }
 
-  async function resetChat() {
-    if (currentChatStore) currentChatMessages.delete(currentChatStore)
+  async function resetChat(conversationId: string) {
+    chats.delete(conversationId)
+    clearFailure(conversationId)
     await destroyAgentTransports()
-    failure.value = null
-    chat = null
-    currentChatStore = null
-    chatTransportRevision = transportRevision
+  }
+
+  /** Stops every conversation's chat, for a runtime that is going away. */
+  async function resetAllChats() {
+    await Promise.allSettled([...chats.values()].map(({ chat }) => chat.stop()))
+    chats.clear()
+    clearFailure()
+    await destroyAgentTransports()
   }
 
   function setOverrideTransport(factory: (() => ChatTransport<UIMessage>) | null) {
@@ -446,10 +511,12 @@ export function createChatSessionManager({
   return {
     ensureChat,
     resetChat,
+    resetAllChats,
     markTransportDirty,
     setOverrideTransport,
     compactAgent,
-    failure,
+    failureFor: (conversationId: string) => failures.value.get(conversationId) ?? null,
+    interrupted: (conversationId: string) => interruptedReplies.value.has(conversationId),
     clearFailure
   }
 }

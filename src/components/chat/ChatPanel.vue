@@ -35,6 +35,7 @@ import {
 import { useChatReview } from '@/app/ai/review/use'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { cloudBillingURL } from '@/app/cloud/integration'
+import { scrubDiagnosticText } from '@/app/diagnostics/scrub'
 import { getActiveEditorStore, getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import { useDateFormat } from '@/app/i18n/date'
 import { openSettingsDialog } from '@/app/settings/dialog'
@@ -65,6 +66,7 @@ const {
   compactAgent,
   history,
   chatFailure,
+  replyInterrupted,
   clearChatFailure,
   providerID
 } = useAIChat()
@@ -150,9 +152,15 @@ async function submitMessage(message: ChatSubmission) {
   else for (const image of message.images) revokeImagePreviewURL(image.previewURL)
 }
 // Restoring local history must not open a provider connection or read credentials.
-void history.initialize().catch(() => {
-  toast.error(ai.value.chatHistoryFailed)
-})
+void (async () => {
+  try {
+    await history.initialize()
+    // A reply that kept running while this chat was away comes back with it.
+    chat.value = history.attachedChat()
+  } catch {
+    toast.error(ai.value.chatHistoryFailed)
+  }
+})()
 
 const messages = computed(() => chat.value?.messages ?? history.messages.value)
 /**
@@ -355,6 +363,18 @@ const failureMessage = computed(() => {
       return null
   }
 })
+const failureDetail = computed(() => {
+  const detail = chatFailure.value?.detail
+  if (!detail) return ''
+  const scrubbed = scrubDiagnosticText(detail).trim()
+  return scrubbed.length > 300 ? `${scrubbed.slice(0, 297)}...` : scrubbed
+})
+const failureNotification = computed(() => {
+  const base = failureMessage.value ?? ai.value.chatRequestFailed
+  return failureDetail.value && failureDetail.value !== base
+    ? `${base}: ${failureDetail.value}`
+    : base
+})
 const failureHasSettingsAction = computed(() =>
   ['authentication', 'forbidden', 'model-not-found', 'sign-in-expired', 'plan-forbidden'].includes(
     chatFailure.value?.reason ?? ''
@@ -390,7 +410,10 @@ const showContinue = computed(() => {
   if (status.value !== 'ready') return false
   if (messages.value.length === 0) return false
   const last = messages.value[messages.value.length - 1]
-  return last.role === 'assistant' && didHitStepLimit()
+  // A reopened conversation that was saved mid-reply, a stream that ended without a finish, and
+  // the step budget all end in the same place: the model is waiting for a nudge.
+  const interrupted = replyInterrupted.value || Boolean(history.current.value?.interrupted)
+  return last.role === 'assistant' && (didHitStepLimit() || interrupted)
 })
 
 // Asking again clears the failure, and its notice goes with it.
@@ -407,10 +430,19 @@ watch(
     // The install guidance stays in the panel until the next message clears it.
     if (!reason || reason === 'agent-not-installed') return
     const failedId = chat.value?.messages.at(-1)?.id
-    failureToast = toast.error(
-      failureMessage.value ?? ai.value.chatRequestFailed,
-      failureAction(failedId)
-    )
+    failureToast = toast.error(failureNotification.value, failureAction(failedId))
+  }
+)
+let autoCompactedFor: string | undefined
+// A request past the context window is recoverable without a click: compact once and ask again.
+watch(
+  () => chatFailure.value?.reason,
+  (reason) => {
+    if (reason !== 'context-limit') return
+    const failedId = chat.value?.messages.at(-1)?.id
+    if (!failedId || autoCompactedFor === failedId) return
+    autoCompactedFor = failedId
+    void compactAndRetry(failedId)
   }
 )
 /**
@@ -448,7 +480,6 @@ watch(
       return
     }
     const generation = ++viewGeneration
-    const conversationId = history.current.value?.id
     submission.cancel()
     if (tabId !== previousTabId) chat.value = null
     try {
@@ -460,10 +491,8 @@ watch(
       }
       return
     }
-    // A page switch keeps the document and its conversation, so a running chat stays attached.
-    if (generation === viewGeneration && history.current.value?.id !== conversationId) {
-      chat.value = null
-    }
+    // A reply that kept running while this tab was away is shown again where it is now.
+    if (generation === viewGeneration) chat.value = history.attachedChat()
   }
 )
 
