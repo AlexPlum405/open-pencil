@@ -593,5 +593,11 @@
   "teamModeTrigger": "Parallelteam",
   "teamModeAria": "Parallelen Design-Team-Modus für mehrteilige Seiten umschalten",
   "aiSetupDetectedLocalTitle": "Auf diesem Computer erkannt",
-  "aiSetupDetectedLocalDescription": "Lokalen Schlüssel oder laufenden Modellserver mit einem Klick importieren."
+  "aiSetupDetectedLocalDescription": "Lokalen Schlüssel oder laufenden Modellserver mit einem Klick importieren.",
+  "thinkingMax": "Maximal",
+  "thinkingLevelsCustom": "Unterstützte Denkstufen",
+  "thinkingLevelsCustomHint": "Wählen Sie, welche Denkstufen dieses Modell im Chat akzeptiert; alle ausgewählt lässt alle Stufen zu.",
+  "thinkingLevelsReset": "Alle zurücksetzen",
+  "thinkingLevelsAddPlaceholder": "Benutzerdefinierten Schlüssel hinzufügen",
+  "thinkingLevelsAddAction": "Hinzufügen"
 }

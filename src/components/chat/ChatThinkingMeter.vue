@@ -9,17 +9,18 @@ const { level } = defineProps<{ level: ThinkingLevel }>()
 const ui = chatThinkingTheme()
 
 /** Bars per level. The provider default fills every bar in grey: the provider decides. */
-const FILLED: Record<ThinkingLevel, number> = {
+const FILLED: Record<string, number> = {
   default: 5,
   off: 0,
   minimal: 1,
   low: 2,
   medium: 3,
   high: 4,
-  xhigh: 5
+  xhigh: 5,
+  max: 5
 }
 const BAR_HEIGHTS = ['40%', '55%', '70%', '85%', '100%']
-const filled = computed(() => FILLED[level])
+const filled = computed(() => FILLED[level] ?? 3)
 </script>
 
 <template>

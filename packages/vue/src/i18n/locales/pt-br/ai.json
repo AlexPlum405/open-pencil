@@ -593,5 +593,11 @@
   "teamModeTrigger": "Equipe",
   "teamModeAria": "Alternar modo de equipe paralela para páginas com várias seções",
   "aiSetupDetectedLocalTitle": "Detectado neste computador",
-  "aiSetupDetectedLocalDescription": "Importe uma chave local ou servidor de modelos em execução com um clique."
+  "aiSetupDetectedLocalDescription": "Importe uma chave local ou servidor de modelos em execução com um clique.",
+  "thinkingMax": "Máximo",
+  "thinkingLevelsCustom": "Níveis de raciocínio suportados",
+  "thinkingLevelsCustomHint": "Escolha quais níveis de raciocínio este modelo aceita no chat; mantenha todos selecionados para oferecer todos.",
+  "thinkingLevelsReset": "Redefinir tudo",
+  "thinkingLevelsAddPlaceholder": "Adicionar chave personalizada",
+  "thinkingLevelsAddAction": "Adicionar"
 }

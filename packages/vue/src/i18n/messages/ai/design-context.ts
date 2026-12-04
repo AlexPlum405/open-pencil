@@ -82,5 +82,12 @@ export const aiDesignContextDefaults = {
   teamModeAria: 'Toggle parallel design team mode for multi-section pages',
   aiSetupDetectedLocalTitle: 'Detected on this computer',
   aiSetupDetectedLocalDescription:
-    'Import a local key or running model server with one click.'
+    'Import a local key or running model server with one click.',
+  thinkingMax: 'Max',
+  thinkingLevelsCustom: 'Supported thinking levels',
+  thinkingLevelsCustomHint:
+    'Choose which thinking levels this model accepts in chat; leave all selected to offer every level.',
+  thinkingLevelsReset: 'Reset all',
+  thinkingLevelsAddPlaceholder: 'Add custom key (e.g. ultra, disabled)',
+  thinkingLevelsAddAction: 'Add'
 } as const

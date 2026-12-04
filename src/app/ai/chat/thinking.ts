@@ -11,7 +11,13 @@ import type {
 } from '@/app/ai/agents/acp/options'
 import { designModelProfile, resolveAIModelRole } from '@/app/ai/models'
 import { profileModelID } from '@/app/ai/models/language-model'
+import { resolveModelThinkingLevels } from '@/app/ai/models/thinking'
 import type { AIModelProfileId, ThinkingLevel } from '@/app/ai/models/types'
+
+/** Thinking levels offered by the active Design model profile. */
+export const chatThinkingLevels = computed<readonly ThinkingLevel[]>(() =>
+  resolveModelThinkingLevels(designModelProfile.value?.thinkingLevels)
+)
 
 /** The composer's choice applies to the Design profile it was made for; switching profiles drops it. */
 const composerChoice = shallowRef<{
@@ -23,9 +29,13 @@ const composerChoice = shallowRef<{
 export const chatThinkingLevel = computed<ThinkingLevel>({
   get: () => {
     const profile = designModelProfile.value
+    const allowed = chatThinkingLevels.value
     const choice = composerChoice.value
-    if (choice?.profileId === (profile?.id ?? null)) return choice.level
-    return profile?.thinkingLevel ?? 'default'
+    if (choice?.profileId === (profile?.id ?? null) && allowed.includes(choice.level)) {
+      return choice.level
+    }
+    const profileLevel = profile?.thinkingLevel ?? 'default'
+    return allowed.includes(profileLevel) ? profileLevel : allowed[0]
   },
   set: (level) => {
     composerChoice.value = {

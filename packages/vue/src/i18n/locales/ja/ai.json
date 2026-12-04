@@ -593,5 +593,11 @@
   "teamModeTrigger": "並列チーム",
   "teamModeAria": "複数領域の並列デザインチームを切替",
   "aiSetupDetectedLocalTitle": "この端末で検出済み",
-  "aiSetupDetectedLocalDescription": "ローカルの鍵や起動中のモデルサーバーをワンクリックで取り込みます。"
+  "aiSetupDetectedLocalDescription": "ローカルの鍵や起動中のモデルサーバーをワンクリックで取り込みます。",
+  "thinkingMax": "最大",
+  "thinkingLevelsCustom": "対応する思考レベル",
+  "thinkingLevelsCustomHint": "このモデルがチャットで受け付ける思考レベルを選択します。すべて選択すると全レベルが表示されます。",
+  "thinkingLevelsReset": "すべてリセット",
+  "thinkingLevelsAddPlaceholder": "任意のレベル名を入力して追加",
+  "thinkingLevelsAddAction": "追加"
 }

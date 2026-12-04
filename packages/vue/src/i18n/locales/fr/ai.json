@@ -593,5 +593,11 @@
   "teamModeTrigger": "Équipe",
   "teamModeAria": "Activer ou désactiver le mode équipe parallèle pour pages multi-sections",
   "aiSetupDetectedLocalTitle": "Détecté sur cet ordinateur",
-  "aiSetupDetectedLocalDescription": "Importez une clé locale ou un serveur de modèles actif en un clic."
+  "aiSetupDetectedLocalDescription": "Importez une clé locale ou un serveur de modèles actif en un clic.",
+  "thinkingMax": "Maximum",
+  "thinkingLevelsCustom": "Niveaux de réflexion pris en charge",
+  "thinkingLevelsCustomHint": "Choisissez les niveaux de réflexion acceptés par ce modèle dans le chat ; laissez tout sélectionné pour tout proposer.",
+  "thinkingLevelsReset": "Tout réinitialiser",
+  "thinkingLevelsAddPlaceholder": "Ajouter une clé personnalisée",
+  "thinkingLevelsAddAction": "Ajouter"
 }

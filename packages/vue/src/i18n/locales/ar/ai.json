@@ -593,5 +593,11 @@
   "teamModeTrigger": "فريق موازٍ",
   "teamModeAria": "تبديل وضع فريق التصميم المتوازي للصفحات متعددة الأقسام",
   "aiSetupDetectedLocalTitle": "تم الاكتشاف على هذا الجهاز",
-  "aiSetupDetectedLocalDescription": "استورد مفتاحًا محليًا أو خادم نماذج يعمل بنقرة واحدة."
+  "aiSetupDetectedLocalDescription": "استورد مفتاحًا محليًا أو خادم نماذج يعمل بنقرة واحدة.",
+  "thinkingMax": "أقصى حد",
+  "thinkingLevelsCustom": "مستويات التفكير المدعومة",
+  "thinkingLevelsCustomHint": "اختر مستويات التفكير التي يقبلها هذا النموذج في الدردشة؛ اتركها جميعًا محددة لإتاحة كل المستويات.",
+  "thinkingLevelsReset": "إعادة تعيين الكل",
+  "thinkingLevelsAddPlaceholder": "أضف مفتاح مستوى مخصص",
+  "thinkingLevelsAddAction": "إضافة"
 }

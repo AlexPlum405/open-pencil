@@ -593,5 +593,11 @@
   "teamModeTrigger": "Squadra",
   "teamModeAria": "Attiva o disattiva la modalità squadra parallela per pagine multi-sezione",
   "aiSetupDetectedLocalTitle": "Rilevato su questo computer",
-  "aiSetupDetectedLocalDescription": "Importa una chiave locale o un server di modelli attivo con un clic."
+  "aiSetupDetectedLocalDescription": "Importa una chiave locale o un server di modelli attivo con un clic.",
+  "thinkingMax": "Massimo",
+  "thinkingLevelsCustom": "Livelli di ragionamento supportati",
+  "thinkingLevelsCustomHint": "Scegli quali livelli di ragionamento accetta questo modello in chat; lasciali tutti selezionati per offrirli tutti.",
+  "thinkingLevelsReset": "Ripristina tutto",
+  "thinkingLevelsAddPlaceholder": "Aggiungi chiave personalizzata",
+  "thinkingLevelsAddAction": "Aggiungi"
 }

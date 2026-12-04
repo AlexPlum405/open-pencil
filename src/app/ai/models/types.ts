@@ -21,7 +21,7 @@ export function isModelRoleInUse(role: AIModelRole): boolean {
   return (AI_MODEL_ROLES_IN_USE as readonly AIModelRole[]).includes(role)
 }
 export const AI_MODEL_CAPABILITIES = ['tools', 'vision'] as const
-/** `default` leaves the effort to the provider; the rest follow the AI SDK reasoning levels. */
+/** `default` leaves the effort to the provider; the rest follow provider reasoning levels. */
 export const THINKING_LEVELS = [
   'default',
   'off',
@@ -29,11 +29,13 @@ export const THINKING_LEVELS = [
   'low',
   'medium',
   'high',
-  'xhigh'
+  'xhigh',
+  'max'
 ] as const
 export const HARNESS_PERMISSION_MODES = ['allow-reads', 'allow-edits', 'allow-all'] as const
 
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
+export type BuiltInThinkingLevel = (typeof THINKING_LEVELS)[number]
+export type ThinkingLevel = BuiltInThinkingLevel | (string & {})
 export type HarnessPermissionMode = (typeof HARNESS_PERMISSION_MODES)[number]
 
 export type AIModelRole = (typeof AI_MODEL_ROLES)[number]
@@ -60,6 +62,8 @@ export type AIModelProfile = {
   customModelID: string
   maxOutputTokens: number
   thinkingLevel: ThinkingLevel
+  /** Optional per-model subset of allowed thinking levels; omitted uses all levels. */
+  thinkingLevels?: ThinkingLevel[]
   /**
    * The effort and modes an ACP agent runs the model on, by the agent's own values, since each
    * agent and model names its own; absent ones keep the agent's.
@@ -95,6 +99,8 @@ export type AIModelProfileDraft = {
   cloudWorkspaceId?: string
   maxOutputTokens: number
   thinkingLevel: ThinkingLevel
+  /** Empty means all thinking levels are offered; non-empty restricts the model to that subset. */
+  thinkingLevels: ThinkingLevel[]
   /** Absent ones keep the agent's own. */
   agentChoices: AgentChoices
   harnessPermissionMode: HarnessPermissionMode

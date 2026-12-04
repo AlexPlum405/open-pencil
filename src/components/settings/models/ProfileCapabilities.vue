@@ -1,16 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { uniq } from 'es-toolkit/array'
+import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
-import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models'
+import {
+  THINKING_LEVELS,
+  type AIModelCapability,
+  type HarnessPermissionMode,
+  type ThinkingLevel
+} from '@/app/ai/models'
 import type { AgentOptionControl } from '@/app/ai/models/settings/profile-editor/selection'
-import { thinkingLevelOptions as buildThinkingLevelOptions } from '@/app/ai/models/thinking'
+import {
+  isBuiltInThinkingLevel,
+  resolveModelThinkingLevels,
+  thinkingLevelLabel,
+  thinkingLevelOptions as buildThinkingLevelOptions
+} from '@/app/ai/models/thinking'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
+import ProviderSettingsInput from '@/components/settings/provider/ProviderSettingsInput.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
@@ -49,13 +62,29 @@ const {
 const tools = defineModel<boolean>('tools', { required: true })
 const vision = defineModel<boolean>('vision', { required: true })
 const thinkingLevel = defineModel<ThinkingLevel>('thinkingLevel', { required: true })
+const thinkingLevels = defineModel<ThinkingLevel[]>('thinkingLevels', { default: () => [] })
 const permissionMode = defineModel<HarnessPermissionMode>('permissionMode', { required: true })
 
 const emit = defineEmits<{ agentOption: [category: AgentChoiceCategory, value: string] }>()
 
 const ai = useMessages('ai')
 const common = useMessages('common')
-const thinkingLevelOptions = computed(() => buildThinkingLevelOptions(ai.value))
+const customKeyInput = ref('')
+const activeThinkingLevels = computed(() => resolveModelThinkingLevels(thinkingLevels.value))
+const customThinkingKeys = computed(() =>
+  activeThinkingLevels.value.filter((level) => !isBuiltInThinkingLevel(level))
+)
+const isCustomThinkingLevels = computed(
+  () =>
+    thinkingLevels.value.length > 0 &&
+    !(
+      thinkingLevels.value.length === THINKING_LEVELS.length &&
+      THINKING_LEVELS.every((level, index) => thinkingLevels.value[index] === level)
+    )
+)
+const thinkingLevelOptions = computed(() =>
+  buildThinkingLevelOptions(ai.value, activeThinkingLevels.value)
+)
 const permissionOptions = computed(() => [
   { value: 'allow-reads', label: ai.value.harnessPermissionReads },
   { value: 'allow-edits', label: ai.value.harnessPermissionEdits },
@@ -63,6 +92,46 @@ const permissionOptions = computed(() => [
 ])
 const support = (capability: AIModelCapability) =>
   capabilities.includes(capability) ? common.value.supported : common.value.unsupported
+
+function applyThinkingLevels(next: readonly ThinkingLevel[]): void {
+  const cleaned = uniq(next.map((item) => item.trim()).filter((item) => item.length > 0))
+  if (cleaned.length === 0) return
+  const isDefaultAll =
+    cleaned.length === THINKING_LEVELS.length &&
+    THINKING_LEVELS.every((level, index) => cleaned[index] === level)
+  thinkingLevels.value = isDefaultAll ? [] : cleaned
+  if (!cleaned.includes(thinkingLevel.value)) {
+    thinkingLevel.value = cleaned[0]
+  }
+}
+
+function toggleThinkingLevel(level: ThinkingLevel): void {
+  const current = [...activeThinkingLevels.value]
+  const index = current.indexOf(level)
+  if (index !== -1) {
+    if (current.length <= 1) return
+    current.splice(index, 1)
+  } else {
+    current.push(level)
+  }
+  applyThinkingLevels(current)
+}
+
+function addCustomThinkingKeys(): void {
+  const raw = customKeyInput.value.trim()
+  if (!raw) return
+  const added = raw
+    .split(/[\s,，]+/)
+    .map((key) => key.trim())
+    .filter((key) => key.length > 0)
+  if (added.length === 0) return
+  applyThinkingLevels([...activeThinkingLevels.value, ...added])
+  customKeyInput.value = ''
+}
+
+function resetThinkingLevels(): void {
+  thinkingLevels.value = []
+}
 </script>
 
 <template>
@@ -110,6 +179,69 @@ const support = (capability: AIModelCapability) =>
         :label="ai.thinkingLevel"
         :options="thinkingLevelOptions"
       />
+    </ProviderSettingsField>
+    <ProviderSettingsField
+      v-if="thinking"
+      :label="ai.thinkingLevelsCustom"
+      :hint="ai.thinkingLevelsCustomHint"
+    >
+      <div class="flex flex-col gap-2" data-test-id="profile-custom-thinking-levels">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <AppButton
+            v-for="level in THINKING_LEVELS"
+            :key="level"
+            type="button"
+            size="xs"
+            :variant="activeThinkingLevels.includes(level) ? 'solid' : 'outline'"
+            :color="activeThinkingLevels.includes(level) ? 'primary' : undefined"
+            :aria-pressed="activeThinkingLevels.includes(level)"
+            @click="toggleThinkingLevel(level)"
+          >
+            {{ thinkingLevelLabel(level, ai) }}
+          </AppButton>
+          <AppButton
+            v-for="customKey in customThinkingKeys"
+            :key="customKey"
+            type="button"
+            size="xs"
+            variant="solid"
+            color="primary"
+            :aria-pressed="true"
+            @click="toggleThinkingLevel(customKey)"
+          >
+            {{ customKey }} ×
+          </AppButton>
+          <AppButton
+            v-if="isCustomThinkingLevels"
+            type="button"
+            size="xs"
+            variant="ghost"
+            @click="resetThinkingLevels"
+          >
+            {{ ai.thinkingLevelsReset }}
+          </AppButton>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <ProviderSettingsInput
+            v-model="customKeyInput"
+            class="flex-1"
+            :aria-label="ai.thinkingLevelsAddPlaceholder"
+            :placeholder="ai.thinkingLevelsAddPlaceholder"
+            data-test-id="profile-custom-thinking-key-input"
+            @keydown.enter.prevent="addCustomThinkingKeys"
+          />
+          <AppButton
+            type="button"
+            size="xs"
+            variant="outline"
+            :disabled="!customKeyInput.trim()"
+            data-test-id="profile-custom-thinking-key-add"
+            @click="addCustomThinkingKeys"
+          >
+            {{ ai.thinkingLevelsAddAction }}
+          </AppButton>
+        </div>
+      </div>
     </ProviderSettingsField>
     <ProviderSettingsField
       v-for="option in agentOptions"

@@ -593,5 +593,11 @@
   "teamModeTrigger": "Команда",
   "teamModeAria": "Переключить режим параллельной команды агентов для многосекционных страниц",
   "aiSetupDetectedLocalTitle": "Обнаружено на этом компьютере",
-  "aiSetupDetectedLocalDescription": "Импортируйте локальный ключ или запущенный сервер моделей в один клик."
+  "aiSetupDetectedLocalDescription": "Импортируйте локальный ключ или запущенный сервер моделей в один клик.",
+  "thinkingMax": "Максимум",
+  "thinkingLevelsCustom": "Поддерживаемые уровни размышления",
+  "thinkingLevelsCustomHint": "Выберите уровни размышления, которые принимает эта модель в чате; если выбраны все, доступны все уровни.",
+  "thinkingLevelsReset": "Сбросить все",
+  "thinkingLevelsAddPlaceholder": "Добавить свой ключ уровня",
+  "thinkingLevelsAddAction": "Добавить"
 }

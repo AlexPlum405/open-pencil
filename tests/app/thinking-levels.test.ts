@@ -1,0 +1,79 @@
+import { describe, expect, test } from 'bun:test'
+
+import { reasoningCallSettings } from '@/app/ai/models/reasoning/settings'
+import {
+  resolveModelThinkingLevels,
+  thinkingLevelLabel,
+  thinkingLevelOptions
+} from '@/app/ai/models/thinking'
+import { THINKING_LEVELS } from '@/app/ai/models/types'
+
+const LABELS = {
+  thinkingDefault: 'Default',
+  thinkingOff: 'Off',
+  thinkingMinimal: 'Minimal',
+  thinkingLow: 'Low',
+  thinkingMedium: 'Medium',
+  thinkingHigh: 'High',
+  thinkingExtraHigh: 'Extra high',
+  thinkingMax: 'Max'
+}
+
+describe('custom per-model thinking levels', () => {
+  test('includes max in THINKING_LEVELS', () => {
+    expect(THINKING_LEVELS).toContain('max')
+  })
+
+  test('returns all levels when custom levels are omitted or empty', () => {
+    expect(resolveModelThinkingLevels()).toEqual(THINKING_LEVELS)
+    expect(resolveModelThinkingLevels([])).toEqual(THINKING_LEVELS)
+  })
+
+  test('preserves custom order, deduplicates, and supports arbitrary custom keys', () => {
+    const resolved = resolveModelThinkingLevels([
+      'off',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+      'ultra',
+      ' low ',
+      ''
+    ])
+    expect(resolved).toEqual(['off', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
+
+    const options = thinkingLevelOptions(LABELS, resolved)
+    expect(options.map((item) => item.value)).toEqual([
+      'off',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+      'ultra'
+    ])
+    expect(thinkingLevelLabel('max', LABELS)).toBe('Max')
+    expect(thinkingLevelLabel('ultra', LABELS)).toBe('ultra')
+  })
+
+  test('maps max and arbitrary custom thinking keys cleanly across providers', () => {
+    expect(reasoningCallSettings('openrouter', 'max')).toEqual({
+      providerOptions: { openrouter: { reasoning: { effort: 'max' } } }
+    })
+    expect(reasoningCallSettings('anthropic', 'max')).toEqual({
+      reasoning: 'xhigh',
+      providerOptions: { anthropic: { effort: 'max' } }
+    })
+    expect(reasoningCallSettings('openai-compatible', 'max')).toEqual({
+      reasoning: 'xhigh'
+    })
+    expect(reasoningCallSettings('openai-compatible', 'ultra')).toEqual({
+      providerOptions: { 'openai-compatible': { reasoningEffort: 'ultra' } }
+    })
+    expect(reasoningCallSettings('openrouter', 'disabled')).toEqual({
+      providerOptions: { openrouter: { reasoning: { effort: 'disabled' } } }
+    })
+    expect(reasoningCallSettings('openai', 'default')).toEqual({})
+  })
+})

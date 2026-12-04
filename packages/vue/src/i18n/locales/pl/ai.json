@@ -593,5 +593,11 @@
   "teamModeTrigger": "Zespół",
   "teamModeAria": "Przełącz równoległy tryb zespołu projektowego dla rozbudowanych stron",
   "aiSetupDetectedLocalTitle": "Wykryto na tym komputerze",
-  "aiSetupDetectedLocalDescription": "Zaimportuj lokalny klucz lub działający serwer modeli jednym kliknięciem."
+  "aiSetupDetectedLocalDescription": "Zaimportuj lokalny klucz lub działający serwer modeli jednym kliknięciem.",
+  "thinkingMax": "Maksymalny",
+  "thinkingLevelsCustom": "Obsługiwane poziomy myślenia",
+  "thinkingLevelsCustomHint": "Wybierz poziomy myślenia obsługiwane przez ten model na czacie; zaznaczenie wszystkich udostępnia pełny zakres.",
+  "thinkingLevelsReset": "Resetuj wszystko",
+  "thinkingLevelsAddPlaceholder": "Dodaj własny klucz poziomu",
+  "thinkingLevelsAddAction": "Dodaj"
 }

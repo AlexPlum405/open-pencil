@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { chatThinkingLevel } from '@/app/ai/chat/thinking'
+import { chatThinkingLevel, chatThinkingLevels } from '@/app/ai/chat/thinking'
 import { thinkingLevelLabel, thinkingLevelOptions } from '@/app/ai/models/thinking'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import ChatThinkingMeter from '@/components/chat/ChatThinkingMeter.vue'
@@ -16,7 +16,7 @@ const ai = useMessages('ai')
 const ui = chatProfileTheme()
 const thinking = chatThinkingTheme()
 const open = ref(false)
-const options = computed(() => thinkingLevelOptions(ai.value))
+const options = computed(() => thinkingLevelOptions(ai.value, chatThinkingLevels.value))
 const selectedLabel = computed(() => thinkingLevelLabel(chatThinkingLevel.value, ai.value))
 
 const activeIndex = computed(() => {

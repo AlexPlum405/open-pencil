@@ -593,5 +593,11 @@
   "teamModeTrigger": "Equipo",
   "teamModeAria": "Activar o desactivar el modo de equipo paralelo para páginas complejas",
   "aiSetupDetectedLocalTitle": "Detectado en este equipo",
-  "aiSetupDetectedLocalDescription": "Importa una clave local o un servidor de modelos activo con un clic."
+  "aiSetupDetectedLocalDescription": "Importa una clave local o un servidor de modelos activo con un clic.",
+  "thinkingMax": "Máximo",
+  "thinkingLevelsCustom": "Niveles de razonamiento admitidos",
+  "thinkingLevelsCustomHint": "Elige qué niveles de razonamiento acepta este modelo en el chat; deja todos marcados para ofrecer todos.",
+  "thinkingLevelsReset": "Restablecer todo",
+  "thinkingLevelsAddPlaceholder": "Añadir clave personalizada",
+  "thinkingLevelsAddAction": "Añadir"
 }

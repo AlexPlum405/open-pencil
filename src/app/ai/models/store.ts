@@ -54,7 +54,7 @@ const connectionSchema = v.object({
   cloudWorkspaceId: v.fallback(v.optional(v.string()), undefined)
 })
 
-const thinkingLevelSchema = v.picklist(THINKING_LEVELS)
+const thinkingLevelSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(64))
 
 /** Profiles saved before thinking levels kept a Pi level or a free-text provider effort. */
 function migrateThinkingLevel(stored: {
@@ -63,13 +63,23 @@ function migrateThinkingLevel(stored: {
   reasoningEffort?: unknown
 }): ThinkingLevel {
   for (const value of [stored.thinkingLevel, stored.harnessThinkingLevel]) {
-    if (v.is(thinkingLevelSchema, value)) return value
+    if (v.is(thinkingLevelSchema, value)) return value.trim()
   }
   const effort = typeof stored.reasoningEffort === 'string' ? stored.reasoningEffort : ''
-  const normalized = effort.trim().toLowerCase()
-  if (normalized === 'none') return 'off'
-  if (normalized === 'max') return 'xhigh'
+  const normalized = effort.trim()
+  if (!normalized) return 'default'
+  if (normalized.toLowerCase() === 'none') return 'off'
   return v.is(thinkingLevelSchema, normalized) ? normalized : 'default'
+}
+
+function normalizeCustomThinkingLevels(levels?: readonly ThinkingLevel[]): ThinkingLevel[] | undefined {
+  if (!levels || levels.length === 0) return undefined
+  const cleaned = uniq(levels.map((level) => level.trim()).filter((level) => level.length > 0))
+  if (cleaned.length === 0) return undefined
+  const isDefaultAll =
+    cleaned.length === THINKING_LEVELS.length &&
+    THINKING_LEVELS.every((level, index) => cleaned[index] === level)
+  return isDefaultAll ? undefined : cleaned
 }
 
 const maxOutputTokensSchema = v.fallback(
@@ -103,6 +113,19 @@ const profileSchema = v.object({
   customModelID: v.fallback(v.string(), ''),
   maxOutputTokens: maxOutputTokensSchema,
   thinkingLevel: v.optional(v.unknown()),
+  thinkingLevels: v.fallback(
+    v.optional(
+      v.pipe(
+        v.array(v.unknown()),
+        v.transform((levels) =>
+          normalizeCustomThinkingLevels(
+            levels.filter((level): level is ThinkingLevel => v.is(thinkingLevelSchema, level))
+          )
+        )
+      )
+    ),
+    undefined
+  ),
   harnessThinkingLevel: v.optional(v.unknown()),
   reasoningEffort: v.optional(v.unknown()),
   agentChoices: v.fallback(v.optional(agentChoicesSchema), undefined),
@@ -358,6 +381,7 @@ function draftForProfile(
     cloudWorkspaceId: connection.cloudWorkspaceId,
     maxOutputTokens: profile.maxOutputTokens,
     thinkingLevel: profile.thinkingLevel,
+    thinkingLevels: profile.thinkingLevels ? [...profile.thinkingLevels] : [],
     agentChoices: { ...profile.agentChoices },
     harnessPermissionMode: profile.harnessPermissionMode ?? 'allow-edits',
     capabilities: [...profile.capabilities]
@@ -379,6 +403,7 @@ function newProfileDraft(connection: AIModelConnection | null): AIModelProfileDr
     cloudWorkspaceId: connection?.cloudWorkspaceId,
     maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
     thinkingLevel: 'default',
+    thinkingLevels: [],
     agentChoices: {},
     harnessPermissionMode: 'allow-edits',
     capabilities: ['tools']
@@ -426,6 +451,7 @@ export function saveModelProfileDraft(draft: AIModelProfileDraft): AIModelProfil
     customModelID: draft.customModelID.trim(),
     maxOutputTokens: normalizedMaxOutputTokens(draft.maxOutputTokens),
     thinkingLevel: draft.thinkingLevel,
+    thinkingLevels: normalizeCustomThinkingLevels(draft.thinkingLevels),
     agentChoices: draftAgentChoices(draft),
     harnessPermissionMode:
       providerKind(draft.providerID) === 'harness' ? draft.harnessPermissionMode : undefined,
