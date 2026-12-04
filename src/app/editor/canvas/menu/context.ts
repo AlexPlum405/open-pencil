@@ -38,6 +38,8 @@ export type CanvasMenuLabels = {
   copyProperties: string
   pasteProperties: string
   convertToVector: string
+  pinToDesignMemory?: string
+  unpinFromDesignMemory?: string
 }
 
 /** What decides which canvas menu a right-click opens. */
@@ -48,6 +50,7 @@ export type CanvasMenuState = {
   guideSelected: boolean
   hasSelection: boolean
   canVectorizeImage: boolean
+  isPinnedInDesignMemory?: boolean
 }
 
 export type CanvasMenuSources = {
@@ -203,18 +206,32 @@ export function buildCanvasMenu(state: CanvasMenuState, sources: CanvasMenuSourc
       action: runAsync(sources.actions.vectorizeImage)
     })
   }
+  const memoryLabel = state.isPinnedInDesignMemory
+    ? sources.labels.unpinFromDesignMemory
+    : sources.labels.pinToDesignMemory
+  if (memoryLabel) {
+    entries.push(separator, {
+      label: memoryLabel,
+      testId: 'context-pin-design-memory',
+      action: runAsync(sources.actions.togglePinDesignMemory)
+    })
+  }
   return [...entries, separator, copyPasteAsEntry(sources)]
 }
 
 export function useCanvasContextMenu(
-  state: () => Omit<CanvasMenuState, 'canVectorizeImage'>,
+  state: () => Omit<CanvasMenuState, 'canVectorizeImage' | 'isPinnedInDesignMemory'>,
   sources: () => Omit<CanvasMenuSources, 'actions'>,
   actions: CanvasMenuActions
 ): Ref<MenuEntry[]> {
   return computed(() => {
     const current = state()
     return buildCanvasMenu(
-      { ...current, canVectorizeImage: current.hasSelection && actions.canVectorizeImage() },
+      {
+        ...current,
+        canVectorizeImage: current.hasSelection && actions.canVectorizeImage(),
+        isPinnedInDesignMemory: current.hasSelection && actions.isPinnedInDesignMemory()
+      },
       { ...sources(), actions }
     )
   })

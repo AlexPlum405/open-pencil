@@ -107,5 +107,7 @@
   "community": "Community auf Discord",
   "github": "OpenPencil auf GitHub",
   "newBoard": "Neues Board",
-  "toggleAIChat": "KI-Chat umschalten"
+  "toggleAIChat": "KI-Chat umschalten",
+  "pinToDesignMemory": "In Design Memory anheften",
+  "unpinFromDesignMemory": "Aus Design Memory lösen"
 }

@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { useMessages } from '@open-pencil/vue/i18n'
+import { vTestId } from '@open-pencil/vue/testing'
+
+import { chatDocumentId } from '@/app/ai/chat/history/document'
+import {
+  adoptExploreOption,
+  exploreConfig,
+  findExploreOptionNodes,
+  setExploreCount,
+  setExploreEnabled,
+  type ExploreOptionCount
+} from '@/app/ai/memory'
+import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
+import { toast } from '@/app/shell/ui'
+import { activeTab } from '@/app/tabs'
+
+import ChatDesignMemoryPopover from './ChatDesignMemoryPopover.vue'
+import ChatDesignSystemPopover from './ChatDesignSystemPopover.vue'
+
+const ai = useMessages('ai')
+
+const documentKey = computed<string | null>(() => {
+  const tab = activeTab.value
+  if (tab?.kind !== 'document' || tab.store.state.preparation) return null
+  return chatDocumentId(tab.store)
+})
+
+const exploreOptions = computed(() => {
+  const tab = activeTab.value
+  if (tab?.kind !== 'document') return []
+  // Depend on sceneVersion so the compare bar updates right as options finish rendering or get adopted.
+  void tab.store.state.sceneVersion
+  return findExploreOptionNodes(tab.store.graph, tab.store.state.currentPageId)
+})
+
+function toggleExplore(): void {
+  setExploreEnabled(!exploreConfig.value.enabled)
+}
+
+function cycleExploreCount(): void {
+  const next: Record<ExploreOptionCount, ExploreOptionCount> = { 2: 3, 3: 4, 4: 2 }
+  setExploreCount(next[exploreConfig.value.count])
+}
+
+function focusOption(nodeId: string): void {
+  const store = getActiveEditorStoreOrNull()
+  if (!store) return
+  store.select([nodeId])
+  store.zoomToSelection()
+}
+
+async function adoptOption(nodeId: string, label: string): Promise<void> {
+  const store = getActiveEditorStoreOrNull()
+  if (!store) return
+  const discards = exploreOptions.value.map((item) => item.id).filter((id) => id !== nodeId)
+  const ok = await adoptExploreOption(store, nodeId, discards, { pinToMemory: true })
+  if (ok) {
+    setExploreEnabled(false)
+    toast.info(ai.value.exploreAdopted({ label }))
+  }
+}
+</script>
+
+<template>
+  <div v-if="documentKey" class="flex shrink-0 flex-col gap-1 px-3 pt-1">
+    <!-- Compare & Adopt bar appears automatically when >= 2 [Option A/B/...] frames sit on the page -->
+    <div
+      v-if="exploreOptions.length >= 2"
+      data-test-id="chat-explore-compare-bar"
+      class="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-panel-secondary/70 px-2 py-1"
+    >
+      <span class="me-1 text-4xs font-medium text-muted">{{ ai.exploreCompareLabel }}</span>
+      <div
+        v-for="option in exploreOptions"
+        :key="option.id"
+        class="inline-flex items-center overflow-hidden rounded-md border border-border bg-canvas"
+      >
+        <button
+          type="button"
+          class="px-1.5 py-0.5 text-4xs font-medium text-surface transition-colors hover:bg-hover"
+          @click="focusOption(option.id)"
+        >
+          {{ option.label }}
+        </button>
+        <button
+          type="button"
+          v-test-id="`explore-adopt-${option.label.replace(/\s+/g, '-').toLowerCase()}`"
+          :aria-label="ai.exploreAdoptAndPin({ label: option.label })"
+          class="inline-flex items-center border-s border-border px-1 py-0.5 text-4xs text-muted transition-colors hover:bg-hover hover:text-surface"
+          @click="adoptOption(option.id, option.label)"
+        >
+          <icon-ph-check-bold class="size-2.5" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact 1-row toolbar: Style / DESIGN.md · Design Memory · Explore xN -->
+    <div class="flex min-w-0 items-center justify-between gap-1">
+      <div class="flex min-w-0 items-center gap-1">
+        <ChatDesignSystemPopover :document-key="documentKey" />
+        <ChatDesignMemoryPopover :document-key="documentKey" />
+      </div>
+
+      <div class="inline-flex shrink-0 items-center">
+        <button
+          type="button"
+          data-test-id="chat-explore-toggle"
+          :aria-pressed="exploreConfig.enabled"
+          :aria-label="ai.exploreModeAria"
+          class="inline-flex h-6 items-center gap-1 border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+          :class="[
+            exploreConfig.enabled
+              ? 'rounded-s-md border-surface/30 bg-panel-secondary text-surface'
+              : 'rounded-md border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+          ]"
+          @click="toggleExplore"
+        >
+          <icon-ph-squares-four class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ ai.exploreTrigger }}</span>
+        </button>
+        <button
+          v-if="exploreConfig.enabled"
+          type="button"
+          data-test-id="chat-explore-count"
+          :aria-label="ai.exploreCountAria({ count: exploreConfig.count })"
+          class="inline-flex h-6 items-center rounded-e-md border border-s-0 border-surface/30 bg-canvas px-1.5 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
+          @click="cycleExploreCount"
+        >
+          ×{{ exploreConfig.count }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

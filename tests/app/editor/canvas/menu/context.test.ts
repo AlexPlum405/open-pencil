@@ -45,7 +45,7 @@ function outline(entries: readonly MenuEntry[]): string[] {
 }
 
 describe('buildCanvasMenu', () => {
-  test('a layer gets the clipboard, its commands, and Copy/Paste as', () => {
+  test('a layer gets the clipboard, its commands, Design Memory pin, and Copy/Paste as', () => {
     expect(outline(buildCanvasMenu({ ...state, target: 'layer' }, sources))).toEqual([
       'copy',
       'cut',
@@ -57,8 +57,18 @@ describe('buildCanvasMenu', () => {
       '—',
       'group',
       '—',
+      'pinToDesignMemory',
+      '—',
       'copyPasteAs>'
     ])
+  })
+
+  test('a pinned layer offers unpinning from Design Memory', () => {
+    const entries = buildCanvasMenu(
+      { ...state, target: 'layer', isPinnedInDesignMemory: true },
+      sources
+    )
+    expect(outline(entries)).toContain('unpinFromDesignMemory')
   })
 
   test('without a selection the clipboard needs one and Copy/Paste as is left out', () => {
@@ -74,7 +84,14 @@ describe('buildCanvasMenu', () => {
 
   test('an image offers Convert to vector', () => {
     const entries = buildCanvasMenu({ ...state, canVectorizeImage: true, target: 'layer' }, sources)
-    expect(outline(entries).slice(-4)).toEqual(['—', 'convertToVector', '—', 'copyPasteAs>'])
+    expect(outline(entries).slice(-6)).toEqual([
+      '—',
+      'convertToVector',
+      '—',
+      'pinToDesignMemory',
+      '—',
+      'copyPasteAs>'
+    ])
   })
 
   test('a selected guide offers only its removal', () => {

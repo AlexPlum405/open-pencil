@@ -15,6 +15,7 @@ import { appendSkillContext } from '@/app/ai/chat/context'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { commandsAsText } from '@/app/ai/chat/references/command'
 import { mentionedNodes } from '@/app/ai/chat/references/nodes'
+import { appendActiveDesignContext } from '@/app/ai/chat/submission/design-context'
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
 import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
 import { chatToResend } from '@/app/ai/chat/submission/resend'
@@ -152,7 +153,11 @@ export function useChatSubmission(options: SubmissionOptions) {
         return false
       }
       const note = undone.note(submission.modelText, currentChat.messages)
-      const noted = { ...submission, modelText: appendSkillContext(note.text, skill) }
+      const modelText = appendActiveDesignContext(
+        appendSkillContext(note.text, skill),
+        options.getEditor()
+      )
+      const noted = { ...submission, modelText }
       await options.prepare?.(currentChat, noted.modelText)
       if (version !== operationVersion) return false
       const previousIds = new Set(currentChat.messages.map((message) => message.id))
@@ -223,11 +228,10 @@ export function useChatSubmission(options: SubmissionOptions) {
       snapshotNodes(editor, messageId, mentionedNodes(editor.graph, trimmed))
     )
     try {
-      await withTurn(currentChat, () =>
-        currentChat
-          .sendMessage({ messageId, text: appendSkillContext(note.text, skill) })
-          .catch(() => undefined)
-      )
+      await withTurn(currentChat, () => {
+        const text = appendActiveDesignContext(appendSkillContext(note.text, skill), editor)
+        return currentChat.sendMessage({ messageId, text }).catch(() => undefined)
+      })
       undone.reported(currentChat, note.reports, messageId)
     } finally {
       await options.flush?.().catch(() => undefined)

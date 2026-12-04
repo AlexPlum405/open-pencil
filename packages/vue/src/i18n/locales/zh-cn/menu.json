@@ -107,5 +107,7 @@
   "community": "Discord 社区",
   "github": "GitHub 上的 OpenPencil",
   "newBoard": "新建白板",
-  "toggleAIChat": "切换 AI 聊天"
+  "toggleAIChat": "切换 AI 聊天",
+  "pinToDesignMemory": "钉选为设计标杆",
+  "unpinFromDesignMemory": "取消设计标杆"
 }

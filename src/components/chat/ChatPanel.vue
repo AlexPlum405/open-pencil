@@ -52,6 +52,7 @@ import ChatInput from '@/components/chat/ChatInput.vue'
 import ChatProviderSetup from '@/components/chat/ChatProviderSetup.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
+import ChatDesignContextBar from '@/components/chat/context/ChatDesignContextBar.vue'
 import ChatSubagentHeader from '@/components/chat/subagent/ChatSubagentHeader.vue'
 import ChatSubagentThread from '@/components/chat/subagent/ChatSubagentThread.vue'
 import { useSubagentThread } from '@/components/chat/subagent/useSubagentThread'
@@ -675,6 +676,9 @@ function submitStarterPrompt(text: string): void {
         :percent="contextPercent"
         :compacting="compaction.compacting.value"
         @compact="compactConversation()"
+      />
+      <ChatDesignContextBar
+        v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"
       />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"

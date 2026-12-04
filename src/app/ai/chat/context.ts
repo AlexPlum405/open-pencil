@@ -86,6 +86,14 @@ export function appendUndoneCallsContext(text: string, calls: UndoneCalls): stri
 
 export const SKILL_CONTEXT_MARKER = '\n\n[Skill the user ran — follow its instructions]\n'
 
+export const DESIGN_SYSTEM_CONTEXT_MARKER =
+  '\n\n[Active Design System — follow these visual tokens and rules]\n'
+
+export const DESIGN_MEMORY_CONTEXT_MARKER =
+  '\n\n[Document Design Memory — pinned exemplars and standing decisions]\n'
+
+export const EXPLORE_MODE_CONTEXT_MARKER = '\n\n[Explore Mode — generate side-by-side variations]\n'
+
 /** A skill the user ran by name, as `/skill:name`. */
 export interface InvokedSkill {
   name: string
@@ -98,11 +106,29 @@ export function appendSkillContext(text: string, skill: InvokedSkill | null): st
   return `${text}${SKILL_CONTEXT_MARKER}<skill name="${escape(skill.name)}">\n${skill.instructions}\n</skill>`
 }
 
+export function appendDesignSystemContext(text: string, block: string): string {
+  const trimmed = block.trim()
+  return trimmed ? `${text}${DESIGN_SYSTEM_CONTEXT_MARKER}${trimmed}` : text
+}
+
+export function appendDesignMemoryContext(text: string, block: string): string {
+  const trimmed = block.trim()
+  return trimmed ? `${text}${DESIGN_MEMORY_CONTEXT_MARKER}${trimmed}` : text
+}
+
+export function appendExploreModeContext(text: string, block: string): string {
+  const trimmed = block.trim()
+  return trimmed ? `${text}${EXPLORE_MODE_CONTEXT_MARKER}${trimmed}` : text
+}
+
 /** Each note the chat adds to a request for the model only starts with one of these. */
 const MODEL_NOTE_MARKERS = [
   REFERENCED_NODE_CONTEXT_MARKER,
   UNDONE_CALLS_CONTEXT_MARKER,
-  SKILL_CONTEXT_MARKER
+  SKILL_CONTEXT_MARKER,
+  DESIGN_SYSTEM_CONTEXT_MARKER,
+  DESIGN_MEMORY_CONTEXT_MARKER,
+  EXPLORE_MODE_CONTEXT_MARKER
 ]
 
 /** What the person wrote, without the notes the chat added for the model after it. */

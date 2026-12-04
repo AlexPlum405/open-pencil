@@ -13,6 +13,7 @@ use serde_with::SerializeDisplay;
 const SKILL_FILE: &str = "SKILL.md";
 /// The specification asks for a SKILL.md under 500 lines; this leaves room for long ones.
 const MAX_SKILL_FILE_BYTES: u64 = 256 * 1024;
+const MAX_DESIGN_MD_BYTES: u64 = 512 * 1024;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 /// Bounds the listing of a skill that is a whole repository checkout.
 const MAX_LISTED_FILES: usize = 200;
@@ -231,6 +232,54 @@ pub async fn skill_folder_file(dir: PathBuf, path: String) -> Result<String, Ski
         .map_err(|_| SkillError::Reading)?
 }
 
+fn is_design_md_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case("DESIGN.md"))
+}
+
+fn find_project_design_md(dir: &Path, home: Option<&Path>) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for folder in dir.ancestors() {
+        if home.is_some_and(|home| folder == home) || folder.parent().is_none() {
+            break;
+        }
+        for candidate in [
+            folder.join("DESIGN.md"),
+            folder.join(".design").join("DESIGN.md"),
+        ] {
+            if candidate.is_file() {
+                found.push(candidate);
+            }
+        }
+        if folder.join(".git").exists() {
+            break;
+        }
+    }
+    found
+}
+
+#[tauri::command]
+pub async fn project_design_md_files(dir: PathBuf) -> Result<Vec<PathBuf>, SkillError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        find_project_design_md(&dir, std::env::home_dir().as_deref())
+    })
+    .await
+    .map_err(|_| SkillError::Searching)
+}
+
+#[tauri::command]
+pub async fn read_project_design_md(path: PathBuf) -> Result<String, SkillError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !is_design_md_file(&path) {
+            return Err(SkillError::NotAFile);
+        }
+        read_bounded(&path, MAX_DESIGN_MD_BYTES)
+    })
+    .await
+    .map_err(|_| SkillError::Reading)?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,5 +449,22 @@ mod tests {
         let dir = root.0.join("grid");
         std::os::unix::fs::symlink(root.0.join("secret.txt"), dir.join("escape.md")).unwrap();
         assert!(read_skill_folder_file(&dir, "escape.md").is_err());
+    }
+
+    #[test]
+    fn finds_project_design_md_and_restricts_filename() {
+        let scratch = Scratch::new();
+        let base = scratch.0.parent().unwrap().parent().unwrap().to_path_buf();
+        let repo = base.join("design-repo");
+        let nested = repo.join("screens").join("v1");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        let root_md = repo.join("DESIGN.md");
+        fs::write(&root_md, "# DESIGN.md").unwrap();
+
+        assert_eq!(find_project_design_md(&nested, None), vec![root_md.clone()]);
+        assert!(is_design_md_file(&root_md));
+        assert!(!is_design_md_file(&repo.join("README.md")));
+        assert!(!is_design_md_file(&repo.join(".env")));
     }
 }

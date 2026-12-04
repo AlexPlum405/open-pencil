@@ -101,6 +101,8 @@ export const menuMessageDefaults = {
   copyNodeId: 'Copy node ID',
   copyXPath: 'Copy XPath',
   convertToVector: 'Convert to vector',
+  pinToDesignMemory: 'Pin to Design Memory',
+  unpinFromDesignMemory: 'Unpin from Design Memory',
   booleanOperations: 'Boolean operations',
   arrangeAlignLeft: 'Align left',
   arrangeAlignCenter: 'Align center',

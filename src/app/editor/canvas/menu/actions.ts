@@ -2,6 +2,13 @@ import type { Ref } from 'vue'
 
 import { nodeToXPath } from '@open-pencil/core/xpath'
 
+import { chatDocumentId } from '@/app/ai/chat/history/document'
+import {
+  buildDesignExemplar,
+  isNodePinnedInMemory,
+  pinDesignExemplar,
+  unpinDesignExemplar
+} from '@/app/ai/memory'
 import { useComments } from '@/app/comments/use'
 import type { EditorStore } from '@/app/editor/active-store'
 import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste/replace'
@@ -113,6 +120,22 @@ export function createCanvasMenuActions(store: EditorStore, selectedIds: Ref<Set
     vectorizeImage: async () => {
       const nodeId = ids()[0]
       if (nodeId) await vectorizeImageNode(store, nodeId)
+    },
+    isPinnedInDesignMemory: () => {
+      const nodeId = ids()[0]
+      if (!nodeId || typeof store.getRecoveryId !== 'function') return false
+      return isNodePinnedInMemory(chatDocumentId(store), nodeId)
+    },
+    togglePinDesignMemory: async () => {
+      const nodeId = ids()[0]
+      if (!nodeId || typeof store.getRecoveryId !== 'function') return
+      const docKey = chatDocumentId(store)
+      if (isNodePinnedInMemory(docKey, nodeId)) {
+        unpinDesignExemplar(docKey, nodeId)
+        return
+      }
+      const exemplar = await buildDesignExemplar(store, nodeId)
+      if (exemplar) pinDesignExemplar(docKey, exemplar)
     }
   }
 }

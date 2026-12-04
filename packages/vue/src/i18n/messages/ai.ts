@@ -1,5 +1,6 @@
 import { params } from '@nanostores/i18n'
 
+import { aiDesignContextDefaults } from './ai/design-context'
 export const aiMessageDefaults = {
   jumpToLatest: 'Jump to latest',
   chatSettings: 'Chat',
@@ -594,5 +595,6 @@ export const aiMessageDefaults = {
   starterSlidesPolish: 'Improve typography and visual balance',
   starterSlidesSummary: 'Add a key takeaways closing slide',
   skillErrorNoDescription: 'The SKILL.md frontmatter has no description.',
-  skillErrorNoName: 'The SKILL.md frontmatter has no name.'
+  skillErrorNoName: 'The SKILL.md frontmatter has no name.',
+  ...aiDesignContextDefaults
 } as const

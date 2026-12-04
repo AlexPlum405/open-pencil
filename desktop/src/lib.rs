@@ -183,6 +183,8 @@ pub fn run() {
             agents::skills::skill_folders,
             agents::skills::project_skill_folders,
             agents::skills::skill_folder_file,
+            agents::skills::project_design_md_files,
+            agents::skills::read_project_design_md,
             #[cfg(feature = "native-test")]
             launch::native_test_open_deep_link,
             system::opener::open_external_url,

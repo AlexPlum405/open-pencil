@@ -107,5 +107,7 @@
   "community": "Сообщество в Discord",
   "github": "OpenPencil на GitHub",
   "newBoard": "Новая доска",
-  "toggleAIChat": "Переключить чат AI"
+  "toggleAIChat": "Переключить чат AI",
+  "pinToDesignMemory": "Закрепить в Design Memory",
+  "unpinFromDesignMemory": "Убрать из Design Memory"
 }

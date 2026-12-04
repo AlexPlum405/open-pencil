@@ -107,5 +107,7 @@
   "community": "Community su Discord",
   "github": "OpenPencil su GitHub",
   "newBoard": "Nuova lavagna",
-  "toggleAIChat": "Mostra/nascondi chat AI"
+  "toggleAIChat": "Mostra/nascondi chat AI",
+  "pinToDesignMemory": "Fissa in Design Memory",
+  "unpinFromDesignMemory": "Rimuovi da Design Memory"
 }

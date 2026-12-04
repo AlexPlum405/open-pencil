@@ -107,5 +107,7 @@
   "community": "Comunidad en Discord",
   "github": "OpenPencil en GitHub",
   "newBoard": "Nuevo tablero",
-  "toggleAIChat": "Alternar chat de IA"
+  "toggleAIChat": "Alternar chat de IA",
+  "pinToDesignMemory": "Fijar en Design Memory",
+  "unpinFromDesignMemory": "Quitar de Design Memory"
 }
