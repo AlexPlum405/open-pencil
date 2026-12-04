@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Fidelidad",
   "uikitExtractAction": "Extraer kit UI",
   "uikitExtractAria": "Extraer variables, componentes e instancias desde imágenes adjuntas",
-  "uikitExtractPromptLabel": "Extraer kit UI modular desde la imagen de referencia"
+  "uikitExtractPromptLabel": "Extraer kit UI modular desde la imagen de referencia",
+  "teamModeTrigger": "Equipo",
+  "teamModeAria": "Activar o desactivar el modo de equipo paralelo para páginas complejas"
 }

@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Fedeltà",
   "uikitExtractAction": "Estrai UI Kit",
   "uikitExtractAria": "Estrai variabili, componenti e istanze dalle immagini allegate",
-  "uikitExtractPromptLabel": "Estrai UI Kit a componenti dall immagine di riferimento"
+  "uikitExtractPromptLabel": "Estrai UI Kit a componenti dall immagine di riferimento",
+  "teamModeTrigger": "Squadra",
+  "teamModeAria": "Attiva o disattiva la modalità squadra parallela per pagine multi-sezione"
 }

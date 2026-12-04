@@ -13,6 +13,7 @@ import {
   setExploreEnabled,
   type ExploreOptionCount
 } from '@/app/ai/memory'
+import { setTeamParallelMode, teamParallelMode } from '@/app/ai/team'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
 import { activeTab } from '@/app/tabs'
@@ -97,40 +98,59 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
       </div>
     </div>
 
-    <!-- Compact 1-row toolbar: Style / DESIGN.md · Design Memory · Explore xN -->
-    <div class="flex min-w-0 items-center justify-between gap-1">
+    <!-- Compact 1-row toolbar: Style / DESIGN.md · Design Memory · Team · Explore xN -->
+    <div class="@container flex min-w-0 items-center justify-between gap-1">
       <div class="flex min-w-0 items-center gap-1">
         <ChatDesignSystemPopover :document-key="documentKey" />
         <ChatDesignMemoryPopover :document-key="documentKey" />
       </div>
 
-      <div class="inline-flex shrink-0 items-center">
+      <div class="inline-flex shrink-0 items-center gap-1">
         <button
           type="button"
-          data-test-id="chat-explore-toggle"
-          :aria-pressed="exploreConfig.enabled"
-          :aria-label="ai.exploreModeAria"
-          class="inline-flex h-6 items-center gap-1 border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
-          :class="[
-            exploreConfig.enabled
-              ? 'rounded-s-md border-surface/30 bg-panel-secondary text-surface'
-              : 'rounded-md border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
-          ]"
-          @click="toggleExplore"
+          data-test-id="chat-team-toggle"
+          :aria-pressed="teamParallelMode"
+          :aria-label="ai.teamModeAria"
+          class="inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+          :class="
+            teamParallelMode
+              ? 'border-surface/30 bg-panel-secondary text-surface'
+              : 'border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+          "
+          @click="setTeamParallelMode(!teamParallelMode)"
         >
-          <icon-ph-squares-four class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ ai.exploreTrigger }}</span>
+          <icon-ph-users-three class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="hidden @[21rem]:inline">{{ ai.teamModeTrigger }}</span>
         </button>
-        <button
-          v-if="exploreConfig.enabled"
-          type="button"
-          data-test-id="chat-explore-count"
-          :aria-label="ai.exploreCountAria({ count: exploreConfig.count })"
-          class="inline-flex h-6 items-center rounded-e-md border border-s-0 border-surface/30 bg-canvas px-1.5 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
-          @click="cycleExploreCount"
-        >
-          ×{{ exploreConfig.count }}
-        </button>
+
+        <div class="inline-flex shrink-0 items-center">
+          <button
+            type="button"
+            data-test-id="chat-explore-toggle"
+            :aria-pressed="exploreConfig.enabled"
+            :aria-label="ai.exploreModeAria"
+            class="inline-flex h-6 items-center gap-1 border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+            :class="[
+              exploreConfig.enabled
+                ? 'rounded-s-md border-surface/30 bg-panel-secondary text-surface'
+                : 'rounded-md border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+            ]"
+            @click="toggleExplore"
+          >
+            <icon-ph-squares-four class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ ai.exploreTrigger }}</span>
+          </button>
+          <button
+            v-if="exploreConfig.enabled"
+            type="button"
+            data-test-id="chat-explore-count"
+            :aria-label="ai.exploreCountAria({ count: exploreConfig.count })"
+            class="inline-flex h-6 items-center rounded-e-md border border-s-0 border-surface/30 bg-canvas px-1.5 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
+            @click="cycleExploreCount"
+          >
+            ×{{ exploreConfig.count }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

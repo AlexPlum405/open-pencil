@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Fidelidade",
   "uikitExtractAction": "Extrair kit UI",
   "uikitExtractAria": "Extrair variáveis, componentes e instâncias das imagens anexadas",
-  "uikitExtractPromptLabel": "Extrair kit UI em componentes da imagem de referência"
+  "uikitExtractPromptLabel": "Extrair kit UI em componentes da imagem de referência",
+  "teamModeTrigger": "Equipe",
+  "teamModeAria": "Alternar modo de equipe paralela para páginas com várias seções"
 }

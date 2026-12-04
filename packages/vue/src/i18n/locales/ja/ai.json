@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "規範準拠",
   "uikitExtractAction": "部品群を抽出",
   "uikitExtractAria": "添付画像から変数と部品と画面構成を抽出",
-  "uikitExtractPromptLabel": "参考画像から部品化された画面構成を抽出"
+  "uikitExtractPromptLabel": "参考画像から部品化された画面構成を抽出",
+  "teamModeTrigger": "並列チーム",
+  "teamModeAria": "複数領域の並列デザインチームを切替"
 }

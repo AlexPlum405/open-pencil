@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "المطابقة",
   "uikitExtractAction": "استخراج مكتبة واجهة",
   "uikitExtractAria": "استخراج المتغيرات والمكونات والنسخ من الصور المرفقة",
-  "uikitExtractPromptLabel": "استخراج مكتبة واجهة مكوّنة من الصورة المرجعية"
+  "uikitExtractPromptLabel": "استخراج مكتبة واجهة مكوّنة من الصورة المرجعية",
+  "teamModeTrigger": "فريق موازٍ",
+  "teamModeAria": "تبديل وضع فريق التصميم المتوازي للصفحات متعددة الأقسام"
 }

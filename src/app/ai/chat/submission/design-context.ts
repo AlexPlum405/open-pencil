@@ -1,7 +1,8 @@
 import {
   appendDesignMemoryContext,
   appendDesignSystemContext,
-  appendExploreModeContext
+  appendExploreModeContext,
+  appendTeamModeContext
 } from '@/app/ai/chat/context'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
 import { buildDesignSystemContext, getDocumentDesignSystem } from '@/app/ai/design-system'
@@ -11,11 +12,13 @@ import {
   exploreConfig,
   getDocumentDesignMemory
 } from '@/app/ai/memory'
+import { buildTeamModeContext } from '@/app/ai/team'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /**
  * Appends the active document's Design System (`DESIGN.md` / Style Guide), Design Memory
- * (pinned exemplars + standing decisions), and Explore Mode instructions to model-only text.
+ * (pinned exemplars + standing decisions), Explore Mode, and Team Parallel Mode instructions
+ * to model-only text.
  */
 export function appendActiveDesignContext(text: string, editor: EditorStore): string {
   if (typeof editor.getRecoveryId !== 'function') return text
@@ -27,8 +30,10 @@ export function appendActiveDesignContext(text: string, editor: EditorStore): st
     editor.graph,
     editor.state.currentPageId
   )
+  const teamBlock = buildTeamModeContext()
   let next = appendDesignSystemContext(text, systemBlock)
   next = appendDesignMemoryContext(next, memoryBlock)
   next = appendExploreModeContext(next, exploreBlock)
+  next = appendTeamModeContext(next, teamBlock)
   return next
 }

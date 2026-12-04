@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Fidélité",
   "uikitExtractAction": "Extraire un kit UI",
   "uikitExtractAria": "Extraire variables, composants et instances des images jointes",
-  "uikitExtractPromptLabel": "Extraire un kit UI en composants depuis la référence"
+  "uikitExtractPromptLabel": "Extraire un kit UI en composants depuis la référence",
+  "teamModeTrigger": "Équipe",
+  "teamModeAria": "Activer ou désactiver le mode équipe parallèle pour pages multi-sections"
 }

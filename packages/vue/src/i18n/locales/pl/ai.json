@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Zgodność",
   "uikitExtractAction": "Wyodrębnij UI Kit",
   "uikitExtractAria": "Wyodrębnij zmienne, komponenty i instancje z załączonych obrazów",
-  "uikitExtractPromptLabel": "Wyodrębnij modułowy UI Kit z obrazu referencyjnego"
+  "uikitExtractPromptLabel": "Wyodrębnij modułowy UI Kit z obrazu referencyjnego",
+  "teamModeTrigger": "Zespół",
+  "teamModeAria": "Przełącz równoległy tryb zespołu projektowego dla rozbudowanych stron"
 }

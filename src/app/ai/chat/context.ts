@@ -97,6 +97,9 @@ export const EXPLORE_MODE_CONTEXT_MARKER = '\n\n[Explore Mode — generate side-
 export const UIKIT_DECOMPOSE_CONTEXT_MARKER =
   '\n\n[UIKit Decomposition Pipeline — extract tokens, components, and instances]\n'
 
+export const TEAM_MODE_CONTEXT_MARKER =
+  '\n\n[Team Parallel Mode — build skeleton slots and dispatch parallel workers]\n'
+
 /** A skill the user ran by name, as `/skill:name`. */
 export interface InvokedSkill {
   name: string
@@ -129,6 +132,11 @@ export function appendUIKitDecomposeContext(text: string, block: string): string
   return trimmed ? `${text}${UIKIT_DECOMPOSE_CONTEXT_MARKER}${trimmed}` : text
 }
 
+export function appendTeamModeContext(text: string, block: string): string {
+  const trimmed = block.trim()
+  return trimmed ? `${text}${TEAM_MODE_CONTEXT_MARKER}${trimmed}` : text
+}
+
 /** Each note the chat adds to a request for the model only starts with one of these. */
 const MODEL_NOTE_MARKERS = [
   REFERENCED_NODE_CONTEXT_MARKER,
@@ -137,7 +145,8 @@ const MODEL_NOTE_MARKERS = [
   DESIGN_SYSTEM_CONTEXT_MARKER,
   DESIGN_MEMORY_CONTEXT_MARKER,
   EXPLORE_MODE_CONTEXT_MARKER,
-  UIKIT_DECOMPOSE_CONTEXT_MARKER
+  UIKIT_DECOMPOSE_CONTEXT_MARKER,
+  TEAM_MODE_CONTEXT_MARKER
 ]
 
 /** What the person wrote, without the notes the chat added for the model after it. */

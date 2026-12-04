@@ -77,5 +77,7 @@ export const aiDesignContextDefaults = {
   reviewDimBrandFidelity: 'Fidelity',
   uikitExtractAction: 'Extract UI Kit',
   uikitExtractAria: 'Extract tokens, components, and screen instances from attached images',
-  uikitExtractPromptLabel: 'Extract componentized UI Kit from reference image'
+  uikitExtractPromptLabel: 'Extract componentized UI Kit from reference image',
+  teamModeTrigger: 'Team',
+  teamModeAria: 'Toggle parallel design team mode for multi-section pages'
 } as const

@@ -15,7 +15,8 @@ import type {
   ModelMessage,
   ToolExecutionOptions,
   ToolLoopAgentSettings,
-  UIMessage
+  UIMessage,
+  UIMessageChunk
 } from 'ai'
 import { toMerged } from 'es-toolkit'
 
@@ -29,6 +30,7 @@ import { isUnreachableProviderError } from '@/app/ai/chat/failure'
 import { resumableTransport } from '@/app/ai/chat/history/continuation'
 import type { ReplyUsage } from '@/app/ai/chat/metadata'
 import { maxAgentSteps } from '@/app/ai/chat/preferences'
+import { SUBAGENT_PART, type SubagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
 import { promptCachingOptions } from '@/app/ai/models/caching'
@@ -39,6 +41,7 @@ import { providerTakesWebPImages } from '@/app/ai/providers/tool-images'
 import { skillCatalog } from '@/app/ai/skills/catalog'
 import { appSkillLibrary, type SkillLibrary } from '@/app/ai/skills/library'
 import { createSkillTools, SKILL_TOOL_NAMES } from '@/app/ai/skills/tools'
+import { createDesignTeamTools, TEAM_TOOL_NAMES } from '@/app/ai/team'
 import {
   createAITools,
   currentRun,
@@ -183,13 +186,20 @@ export function createToolLoopTransport({
   yieldWhen = () => false,
   contextLimits
 }: ToolLoopTransportOptions) {
+  const encodeModelImage = providerTakesWebPImages(providerID) ? encodeWebPModelImage : undefined
+  const modelWithRetry = retryingModel(model)
+  let emitSubagent: ((transcript: SubagentTranscript) => void) | null = null
   const tools: AITools = {
-    ...createAITools(
+    ...createAITools(store, diagnosticContext, encodeModelImage),
+    ...createSkillTools(() => offeredSkills),
+    ...createDesignTeamTools({
       store,
-      diagnosticContext,
-      providerTakesWebPImages(providerID) ? encodeWebPModelImage : undefined
-    ),
-    ...createSkillTools(() => offeredSkills)
+      model: modelWithRetry,
+      effectiveModelID,
+      maxOutputTokens,
+      encodeModelImage,
+      onTranscript: (transcript) => emitSubagent?.(transcript)
+    })
   }
   // Read again for each message, so skills installed or switched off since apply to the next one.
   // Only skills the model may load: one the user runs by name stays out of the listing and tools.
@@ -259,6 +269,7 @@ export function createToolLoopTransport({
         )
       )
       if (offeredSkills.length > 0) for (const name of SKILL_TOOL_NAMES) enabledNames.add(name)
+      for (const name of TEAM_TOOL_NAMES) enabledNames.add(name)
       preview.clear()
       // Keep the full catalog for validating history; offer only enabled tools to this request.
       const offered = Object.fromEntries(
@@ -427,7 +438,19 @@ export function createToolLoopTransport({
       // DirectChatTransport handles error chunks, but not a rejected underlying stream.
       return createUIMessageStream<UIMessage>({
         execute: async ({ writer }) => {
-          writer.merge(await transport.sendMessages(options))
+          emitSubagent = (transcript) => {
+            const chunk: UIMessageChunk = {
+              type: SUBAGENT_PART,
+              id: transcript.session,
+              data: structuredClone(transcript)
+            }
+            writer.write(chunk)
+          }
+          try {
+            writer.merge(await transport.sendMessages(options))
+          } finally {
+            emitSubagent = null
+          }
         },
         onError: handleError
       })

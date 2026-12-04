@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Markentreue",
   "uikitExtractAction": "UI-Kit extrahieren",
   "uikitExtractAria": "Tokens, Komponenten und Instanzen aus angehängten Bildern extrahieren",
-  "uikitExtractPromptLabel": "Komponentenbasiertes UI-Kit aus Referenzbild extrahieren"
+  "uikitExtractPromptLabel": "Komponentenbasiertes UI-Kit aus Referenzbild extrahieren",
+  "teamModeTrigger": "Parallelteam",
+  "teamModeAria": "Parallelen Design-Team-Modus für mehrteilige Seiten umschalten"
 }

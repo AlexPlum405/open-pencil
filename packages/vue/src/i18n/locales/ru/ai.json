@@ -589,5 +589,7 @@
   "reviewDimBrandFidelity": "Соответствие",
   "uikitExtractAction": "Извлечь UI-кит",
   "uikitExtractAria": "Извлечь переменные, компоненты и экземпляры из изображений",
-  "uikitExtractPromptLabel": "Извлечь компонентный UI-кит из референсного изображения"
+  "uikitExtractPromptLabel": "Извлечь компонентный UI-кит из референсного изображения",
+  "teamModeTrigger": "Команда",
+  "teamModeAria": "Переключить режим параллельной команды агентов для многосекционных страниц"
 }
