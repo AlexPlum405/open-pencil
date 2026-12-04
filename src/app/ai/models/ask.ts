@@ -2,6 +2,8 @@ import { valibotSchema } from '@ai-sdk/valibot'
 import { generateText, Output, streamText } from 'ai'
 import type * as v from 'valibot'
 
+import { toError } from '@open-pencil/std/errors'
+
 import type { askAgent } from '@/app/ai/agents/acp/oneoff'
 import { reasoningCallSettings, runtimeReasoningSettings } from '@/app/ai/models/reasoning/settings'
 import type { AIModelRuntime, DirectAIModelRuntime } from '@/app/ai/models/runtime'
@@ -18,6 +20,8 @@ export interface ModelQuestion {
    */
   thinking?: 'off'
   signal?: AbortSignal
+  /** Optional progress callback for streaming text responses. */
+  onProgress?: (event: { phase: 'reasoning' | 'text'; chars: number }) => void
 }
 
 /**
@@ -71,6 +75,27 @@ function callSettings(runtime: DirectAIModelRuntime, { maxOutputTokens, thinking
   }
 }
 
+async function consumeTextStream(
+  streamed: ReturnType<typeof streamText>,
+  onProgress?: ModelQuestion['onProgress']
+): Promise<string> {
+  let text = ''
+  let reasoningChars = 0
+  for await (const part of streamed.fullStream) {
+    if (part.type === 'error') {
+      throw toError(part.error)
+    }
+    if (part.type === 'reasoning-delta') {
+      reasoningChars += part.text.length
+      onProgress?.({ phase: 'reasoning', chars: reasoningChars })
+    } else if (part.type === 'text-delta') {
+      text += part.text
+      onProgress?.({ phase: 'text', chars: text.length })
+    }
+  }
+  return text || (await streamed.text)
+}
+
 /**
  * Asks a role's model one question, however the model is reached: an API model is called
  * directly, and an ACP agent is started for the question in a session of its own, on the model
@@ -92,7 +117,7 @@ export async function askModel<T>(
   question: ModelQuestion & { answer?: ModelAnswer<T> },
   { generate, askAgent: ask }: ModelAskDependencies = {}
 ): Promise<string | T> {
-  const { text, images = [], signal, answer } = question
+  const { text, images = [], signal, answer, onProgress } = question
   if (runtime.kind === 'acp') {
     // Starting agents loads with the first question for one, not with the tools that ask.
     const start = ask ?? (await import('@/app/ai/agents/acp/oneoff')).askAgent
@@ -118,7 +143,7 @@ export async function askModel<T>(
     if (generate) return (await generate(request)).text
     // Stream text responses so reasoning-heavy or proxied models do not stall on non-streaming gateway timeouts.
     const streamed = streamText(request)
-    return streamed.text
+    return consumeTextStream(streamed, onProgress)
   }
   const runGenerate = generate ?? generateText
   const { output } = await runGenerate({

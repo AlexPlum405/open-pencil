@@ -5,6 +5,7 @@ import { computed, provide, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { imageAnalysisProgress } from '@/app/ai/attachment/image/progress'
 import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
@@ -288,7 +289,9 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
           class="chat-enter flex items-center gap-2 px-1 py-1 text-2xs text-muted"
         >
           <AppLoader variant="dot-field" size="sm" class="text-primary" />
-          <span class="chat-shimmer-text font-medium">{{ ai.chatWorking }}</span>
+          <span class="chat-shimmer-text font-medium">{{
+            imageAnalysisProgress || ai.chatWorking
+          }}</span>
         </div>
 
         <ChatMessageQueued
