@@ -14,7 +14,12 @@ import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import type { EditorStore } from '@/app/editor/active-store'
 import { addAgent, agentPlacement, localAgentColor } from '@/app/presence/registry'
 
-import { isRateLimitError, type DesignTeamTask, type DesignTeamWorkerResult } from './orchestrator'
+import {
+  isRateLimitError,
+  type CanvasWriteMutex,
+  type DesignTeamTask,
+  type DesignTeamWorkerResult
+} from './orchestrator'
 import {
   validateScopedToolCall,
   WORKER_ALLOWED_TOOLS,
@@ -33,6 +38,7 @@ export interface DesignTeamWorkerOptions {
   task: DesignTeamTask
   workerId: string
   registry: SubtreeOwnershipRegistry
+  writeMutex: CanvasWriteMutex
   encodeModelImage?: AIAdapterOptions['encodeModelImage']
   signal?: AbortSignal
   onTranscript?: (transcript: SubagentTranscript) => void
@@ -48,15 +54,15 @@ function extractCreatedRootID(result: unknown): string | null {
 function buildWorkerInstructions(task: DesignTeamTask, sharedContext: string): string {
   const sections = [
     `You are a focused OpenPencil spatial-partition UI builder ("${task.title}").`,
-    `You own ONLY the slot subtree rooted at node ID "${task.slotNodeId}".`,
+    `You own ONLY the interior of slot container "${task.slotNodeId}".`,
     'Rules:',
-    `- Use \`render\` with \`replace_id: "${task.slotNodeId}"\` (or \`parent_id\` inside your owned subtree) to build your section.`,
-    '- Reuse existing document Variables and Components (read-only access via `list_variables` / `list_components`).',
-    '- NEVER modify, delete, or overlap sibling sections outside your assigned slot.',
-    '- Keep your design cohesive with the shared visual system below, then finish with a 1-sentence summary of what you built.'
+    `- Use \`render\` with \`parent_id: "${task.slotNodeId}"\` to build children inside your slot. NEVER pass \`replace_id: "${task.slotNodeId}"\` or mutate/delete the slot shell itself.`,
+    '- Reuse existing document Variables and Components (read-only access via `list_variables` / `list_components`) and follow the exact Shared Design Contract below.',
+    '- NEVER invent conflicting palettes, corner radii, or typography outside the shared contract, and NEVER touch sibling sections.',
+    '- Finish with a 1-sentence summary of what you built.'
   ]
   if (sharedContext.trim()) {
-    sections.push('', 'Shared Design System & Context:', sharedContext.trim())
+    sections.push('', 'Shared Design Contract & Context:', sharedContext.trim())
   }
   return sections.join('\n')
 }
@@ -77,6 +83,7 @@ export async function runDesignTeamWorker(
     task,
     workerId,
     registry,
+    writeMutex,
     encodeModelImage,
     signal,
     onTranscript
@@ -116,28 +123,31 @@ export async function runDesignTeamWorker(
     {
       getFigma: () => makeFigmaFromStore(store, pageId),
       executeTool: async (def, figma, args, { toolCallId }) => {
-        const check = validateScopedToolCall(store.graph, def.name, args, currentRootId)
-        if (!check.allowed) {
-          return { error: check.reason ?? 'Tool call outside worker subtree scope.' }
-        }
-        updateCursor('editing', [currentRootId])
-        const result = await runEditorTool({
-          store,
-          figma,
-          def,
-          args,
-          reply: { run: currentRun(store), toolCallId },
-          signal
-        })
-        if (def.name === 'render' && args.replace_id === currentRootId) {
-          const replacedId = extractCreatedRootID(result)
-          if (replacedId && replacedId !== currentRootId) {
-            registry.rebind(currentRootId, replacedId, workerId)
-            currentRootId = replacedId
+        const runCall = async () => {
+          const check = validateScopedToolCall(store.graph, def.name, args, currentRootId)
+          if (!check.allowed) {
+            return { error: check.reason ?? 'Tool call outside worker subtree scope.' }
           }
+          updateCursor('editing', [currentRootId])
+          const result = await runEditorTool({
+            store,
+            figma,
+            def,
+            args,
+            reply: { run: currentRun(store), toolCallId },
+            signal
+          })
+          if (def.name === 'render' && args.replace_id === currentRootId) {
+            const replacedId = extractCreatedRootID(result)
+            if (replacedId && replacedId !== currentRootId) {
+              registry.rebind(currentRootId, replacedId, workerId)
+              currentRootId = replacedId
+            }
+          }
+          updateCursor('thinking', [currentRootId])
+          return result
         }
-        updateCursor('thinking', [currentRootId])
-        return result
+        return def.mutates ? writeMutex.runExclusive(runCall) : runCall()
       },
       onAfterExecute: (def) => {
         if (def.mutates && !isAtomicTool(def)) store.requestRender()

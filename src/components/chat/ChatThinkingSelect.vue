@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { chatThinkingLevel, chatThinkingLevels } from '@/app/ai/chat/thinking'
+import { designModelProfile } from '@/app/ai/models'
 import { thinkingLevelLabel, thinkingLevelOptions } from '@/app/ai/models/thinking'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import ChatThinkingMeter from '@/components/chat/ChatThinkingMeter.vue'
@@ -16,8 +17,16 @@ const ai = useMessages('ai')
 const ui = chatProfileTheme()
 const thinking = chatThinkingTheme()
 const open = ref(false)
-const options = computed(() => thinkingLevelOptions(ai.value, chatThinkingLevels.value))
-const selectedLabel = computed(() => thinkingLevelLabel(chatThinkingLevel.value, ai.value))
+const customLabels = computed(() => designModelProfile.value?.thinkingLevelLabels)
+const options = computed(() =>
+  thinkingLevelOptions(ai.value, chatThinkingLevels.value, customLabels.value)
+)
+const selectedLabel = computed(() =>
+  thinkingLevelLabel(chatThinkingLevel.value, ai.value, customLabels.value)
+)
+const notchGridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${Math.max(1, options.value.length)}, minmax(0, 1fr))`
+}))
 
 const activeIndex = computed(() => {
   const index = options.value.findIndex((option) => option.value === chatThinkingLevel.value)
@@ -54,7 +63,7 @@ function onRangeInput(event: Event): void {
         :aria-label="`${ai.thinkingLevel}: ${selectedLabel}`"
         :class="ui.trigger({ class: thinking.trigger() })"
       >
-        <ChatThinkingMeter :level="chatThinkingLevel" />
+        <ChatThinkingMeter :level="chatThinkingLevel" :index="activeIndex" :total="options.length" />
         <span :class="thinking.label()">{{ selectedLabel }}</span>
         <icon-ph-caret-down :class="ui.triggerChevron()" aria-hidden="true" />
       </button>
@@ -64,14 +73,18 @@ function onRangeInput(event: Event): void {
         <div :class="thinking.popoverHeader()">
           <span :class="thinking.popoverTitle()">{{ ai.thinkingLevel }}</span>
           <span :class="thinking.popoverBadge()">
-            <ChatThinkingMeter :level="chatThinkingLevel" />
+            <ChatThinkingMeter
+              :level="chatThinkingLevel"
+              :index="activeIndex"
+              :total="options.length"
+            />
             <span>{{ selectedLabel }}</span>
           </span>
         </div>
         <div :class="thinking.notchWrap()">
           <div :class="thinking.notchTrack()">
             <span :class="thinking.notchThumb()" :style="thumbStyle" aria-hidden="true" />
-            <div :class="thinking.notchDots()" aria-hidden="true">
+            <div :class="thinking.notchDots()" :style="notchGridStyle" aria-hidden="true">
               <span
                 v-for="(option, index) in options"
                 :key="option.value"
@@ -91,7 +104,12 @@ function onRangeInput(event: Event): void {
               @input="onRangeInput"
             />
           </div>
-          <div role="radiogroup" :aria-label="ai.thinkingLevel" :class="thinking.notchLabels()">
+          <div
+            role="radiogroup"
+            :aria-label="ai.thinkingLevel"
+            :class="thinking.notchLabels()"
+            :style="notchGridStyle"
+          >
             <button
               v-for="option in options"
               :key="option.value"

@@ -5,7 +5,11 @@ import type { ThinkingLevel } from '@/app/ai/models/types'
 
 import { chatThinkingTheme } from './ui'
 
-const { level } = defineProps<{ level: ThinkingLevel }>()
+const { level, index, total } = defineProps<{
+  level: ThinkingLevel
+  index?: number
+  total?: number
+}>()
 const ui = chatThinkingTheme()
 
 /** Bars per level. The provider default fills every bar in grey: the provider decides. */
@@ -20,7 +24,13 @@ const FILLED: Record<string, number> = {
   max: 5
 }
 const BAR_HEIGHTS = ['40%', '55%', '70%', '85%', '100%']
-const filled = computed(() => FILLED[level] ?? 3)
+const filled = computed(() => {
+  if (Object.hasOwn(FILLED, level)) return FILLED[level]
+  if (index !== undefined && total !== undefined && total > 1) {
+    return Math.max(1, Math.min(5, Math.round((index / (total - 1)) * 5)))
+  }
+  return 3
+})
 </script>
 
 <template>

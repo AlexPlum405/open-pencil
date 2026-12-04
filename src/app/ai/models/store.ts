@@ -18,9 +18,9 @@ import {
   readLegacyAIModelStorage,
   writeAIModelSettingsStorage
 } from '@/app/ai/models/storage'
+import { normalizeCustomThinkingLevels, normalizeThinkingLevelLabels } from '@/app/ai/models/thinking'
 import {
   HARNESS_PERMISSION_MODES,
-  THINKING_LEVELS,
   type AIModelCapability,
   type AIModelConnection,
   type AIModelProfile,
@@ -72,16 +72,6 @@ function migrateThinkingLevel(stored: {
   return v.is(thinkingLevelSchema, normalized) ? normalized : 'default'
 }
 
-function normalizeCustomThinkingLevels(levels?: readonly ThinkingLevel[]): ThinkingLevel[] | undefined {
-  if (!levels || levels.length === 0) return undefined
-  const cleaned = uniq(levels.map((level) => level.trim()).filter((level) => level.length > 0))
-  if (cleaned.length === 0) return undefined
-  const isDefaultAll =
-    cleaned.length === THINKING_LEVELS.length &&
-    THINKING_LEVELS.every((level, index) => cleaned[index] === level)
-  return isDefaultAll ? undefined : cleaned
-}
-
 const maxOutputTokensSchema = v.fallback(
   v.pipe(
     v.number(),
@@ -122,6 +112,15 @@ const profileSchema = v.object({
             levels.filter((level): level is ThinkingLevel => v.is(thinkingLevelSchema, level))
           )
         )
+      )
+    ),
+    undefined
+  ),
+  thinkingLevelLabels: v.fallback(
+    v.optional(
+      v.pipe(
+        v.record(v.string(), v.string()),
+        v.transform((labels) => normalizeThinkingLevelLabels(labels))
       )
     ),
     undefined
@@ -382,6 +381,7 @@ function draftForProfile(
     maxOutputTokens: profile.maxOutputTokens,
     thinkingLevel: profile.thinkingLevel,
     thinkingLevels: profile.thinkingLevels ? [...profile.thinkingLevels] : [],
+    thinkingLevelLabels: profile.thinkingLevelLabels ? { ...profile.thinkingLevelLabels } : {},
     agentChoices: { ...profile.agentChoices },
     harnessPermissionMode: profile.harnessPermissionMode ?? 'allow-edits',
     capabilities: [...profile.capabilities]
@@ -404,6 +404,7 @@ function newProfileDraft(connection: AIModelConnection | null): AIModelProfileDr
     maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
     thinkingLevel: 'default',
     thinkingLevels: [],
+    thinkingLevelLabels: {},
     agentChoices: {},
     harnessPermissionMode: 'allow-edits',
     capabilities: ['tools']
@@ -452,6 +453,7 @@ export function saveModelProfileDraft(draft: AIModelProfileDraft): AIModelProfil
     maxOutputTokens: normalizedMaxOutputTokens(draft.maxOutputTokens),
     thinkingLevel: draft.thinkingLevel,
     thinkingLevels: normalizeCustomThinkingLevels(draft.thinkingLevels),
+    thinkingLevelLabels: normalizeThinkingLevelLabels(draft.thinkingLevelLabels),
     agentChoices: draftAgentChoices(draft),
     harnessPermissionMode:
       providerKind(draft.providerID) === 'harness' ? draft.harnessPermissionMode : undefined,

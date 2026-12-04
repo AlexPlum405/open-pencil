@@ -79,9 +79,39 @@ function collectMutationTargetIDs(toolName: string, args: Record<string, unknown
   return found
 }
 
+/** Tools that may target `allowedRootId` itself (inserting children into the slot or linting it). */
+const SLOT_CONTAINER_TARGET_TOOLS = new Set(['insert_library_component', 'lint_fix'])
+
+function checkSlotShellGuard(
+  toolName: string,
+  args: Record<string, unknown>,
+  allowedRootId: string
+): ScopeCheckResult | null {
+  if (toolName === 'render') {
+    const replaceIDs = extractStringIDs(args.replace_id)
+    if (replaceIDs.includes(allowedRootId)) {
+      return {
+        allowed: false,
+        reason: `Cannot replace the owned slot container "${allowedRootId}" itself. Render inside it with parent_id: "${allowedRootId}" so outer layout constraints stay intact.`
+      }
+    }
+    return null
+  }
+  if (SLOT_CONTAINER_TARGET_TOOLS.has(toolName)) return null
+  const targets = collectMutationTargetIDs(toolName, args)
+  if (targets.includes(allowedRootId)) {
+    return {
+      allowed: false,
+      reason: `Cannot mutate or delete the owned slot shell "${allowedRootId}" directly with "${toolName}". Modify descendants inside "${allowedRootId}" instead.`
+    }
+  }
+  return null
+}
+
 /**
  * Validates that a worker's tool call either reads safely or mutates strictly within
- * `allowedRootId`. Rejects page-wide mutations, sibling edits, or recursive team calls.
+ * `allowedRootId`, without replacing or mutating the slot container shell itself.
+ * Rejects page-wide mutations, sibling edits, slot-shell overrides, or recursive team calls.
  */
 export function validateScopedToolCall(
   graph: SceneGraph,
@@ -98,6 +128,9 @@ export function validateScopedToolCall(
   if (WORKER_READ_ONLY_TOOLS.has(toolName)) {
     return { allowed: true }
   }
+
+  const shellGuard = checkSlotShellGuard(toolName, args, allowedRootId)
+  if (shellGuard) return shellGuard
 
   const targets = collectMutationTargetIDs(toolName, args)
   if (targets.length === 0) {

@@ -374,6 +374,7 @@ async function remove() {
           v-model:vision="visionEnabled"
           v-model:thinking-level="draft.thinkingLevel"
           v-model:thinking-levels="draft.thinkingLevels"
+          v-model:thinking-level-labels="draft.thinkingLevelLabels"
           v-model:permission-mode="draft.harnessPermissionMode"
           :detected="knownModel !== null"
           :capabilities="knownCapabilities"

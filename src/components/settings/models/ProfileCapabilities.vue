@@ -55,6 +55,9 @@ const tools = defineModel<boolean>('tools', { required: true })
 const vision = defineModel<boolean>('vision', { required: true })
 const thinkingLevel = defineModel<ThinkingLevel>('thinkingLevel', { required: true })
 const thinkingLevels = defineModel<ThinkingLevel[]>('thinkingLevels', { default: () => [] })
+const thinkingLevelLabels = defineModel<Record<string, string>>('thinkingLevelLabels', {
+  default: () => ({})
+})
 const permissionMode = defineModel<HarnessPermissionMode>('permissionMode', { required: true })
 
 const emit = defineEmits<{ agentOption: [category: AgentChoiceCategory, value: string] }>()
@@ -63,7 +66,7 @@ const ai = useMessages('ai')
 const common = useMessages('common')
 const activeThinkingLevels = computed(() => resolveModelThinkingLevels(thinkingLevels.value))
 const thinkingLevelOptions = computed(() =>
-  buildThinkingLevelOptions(ai.value, activeThinkingLevels.value)
+  buildThinkingLevelOptions(ai.value, activeThinkingLevels.value, thinkingLevelLabels.value)
 )
 const permissionOptions = computed(() => [
   { value: 'allow-reads', label: ai.value.harnessPermissionReads },
@@ -131,7 +134,11 @@ function onThinkingLevelsChange(levels: readonly ThinkingLevel[]): void {
       :label="ai.thinkingLevelsCustom"
       :hint="ai.thinkingLevelsCustomHint"
     >
-      <ThinkingLevelsInput v-model="thinkingLevels" @change="onThinkingLevelsChange" />
+      <ThinkingLevelsInput
+        v-model="thinkingLevels"
+        v-model:labels="thinkingLevelLabels"
+        @change="onThinkingLevelsChange"
+      />
     </ProviderSettingsField>
     <ProviderSettingsField
       v-for="option in agentOptions"

@@ -64,6 +64,8 @@ export type AIModelProfile = {
   thinkingLevel: ThinkingLevel
   /** Optional per-model subset of allowed thinking levels; omitted uses all levels. */
   thinkingLevels?: ThinkingLevel[]
+  /** Optional display labels (`key -> label`) for custom or overridden thinking levels. */
+  thinkingLevelLabels?: Record<string, string>
   /**
    * The effort and modes an ACP agent runs the model on, by the agent's own values, since each
    * agent and model names its own; absent ones keep the agent's.
@@ -101,6 +103,8 @@ export type AIModelProfileDraft = {
   thinkingLevel: ThinkingLevel
   /** Empty means all thinking levels are offered; non-empty restricts the model to that subset. */
   thinkingLevels: ThinkingLevel[]
+  /** Optional display labels (`key -> label`) for custom or overridden thinking levels. */
+  thinkingLevelLabels: Record<string, string>
   /** Absent ones keep the agent's own. */
   agentChoices: AgentChoices
   harnessPermissionMode: HarnessPermissionMode

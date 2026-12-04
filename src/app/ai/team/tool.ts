@@ -42,6 +42,14 @@ const teamTaskInputSchema = v.object({
 })
 
 const dispatchDesignTeamInputSchema = v.object({
+  styleContract: v.optional(
+    v.pipe(
+      v.string(),
+      v.description(
+        'Unified visual style contract shared by all workers (exact palette hex/variables, typography scale, corner radii, spacing rhythm, and surface rules) to prevent cross-section styling conflicts.'
+      )
+    )
+  ),
   tasks: v.pipe(
     v.array(teamTaskInputSchema),
     v.minLength(1),
@@ -67,11 +75,32 @@ export interface DesignTeamToolOptions {
   onTranscript?: (transcript: SubagentTranscript) => void
 }
 
-function buildSharedTeamContext(store: EditorStore): string {
+function summarizeDocumentVariables(store: EditorStore): string {
+  const collections = store.graph.getLiveCollections()
+  if (collections.length === 0) return ''
+  const lines: string[] = []
+  for (const col of collections.slice(0, 4)) {
+    const vars = store.graph
+      .getVariablesForCollection(col.id)
+      .slice(0, 20)
+      .map((variable) => variable.name)
+    if (vars.length > 0) {
+      lines.push(`- Collection "${col.name}": ${vars.join(', ')}`)
+    }
+  }
+  return lines.length > 0 ? `Document Variables (bind instead of hardcoding):\n${lines.join('\n')}` : ''
+}
+
+function buildSharedTeamContext(store: EditorStore, styleContract?: string): string {
   const docKey = chatDocumentId(store)
   const parts: string[] = []
+  if (styleContract?.trim()) {
+    parts.push(`Mandatory Style Contract (every worker MUST match exactly):\n${styleContract.trim()}`)
+  }
   const designSystem = buildDesignSystemContext(getDocumentDesignSystem(docKey), store.graph)
   if (designSystem) parts.push(designSystem)
+  const variablesSummary = summarizeDocumentVariables(store)
+  if (variablesSummary) parts.push(variablesSummary)
   const memory = buildDesignMemoryContext(getDocumentDesignMemory(docKey), store.graph)
   if (memory) parts.push(memory)
   return parts.join('\n\n')
@@ -85,16 +114,16 @@ export function createDesignTeamTools(options: DesignTeamToolOptions) {
   return {
     dispatch_design_team: tool({
       description:
-        'Delegate 2-6 independent, non-overlapping placeholder Frame slots on the current page to parallel UI builder workers. Create the page skeleton and placeholder slot Frames first, then call this tool so each worker builds its assigned slot concurrently while sharing the active Design System and Variables. After it returns, inspect the assembled page with `describe`.',
+        'Delegate 2-6 independent, non-overlapping placeholder Frame slots on the current page to parallel UI builder workers. Seed Variables / skeleton slot Frames first, pass a unified `styleContract` so all workers share identical colors/typography/radii, and let each worker render strictly INSIDE its assigned slot container under a serialized single-writer canvas commit lock. After it returns, inspect `postCheck` and the assembled page with `describe` / `lint`.',
       inputSchema: valibotSchema(dispatchDesignTeamInputSchema),
-      execute: async ({ tasks, concurrency }, { abortSignal }) => {
-        const sharedContext = buildSharedTeamContext(options.store)
+      execute: async ({ styleContract, tasks, concurrency }, { abortSignal }) => {
+        const sharedContext = buildSharedTeamContext(options.store, styleContract)
         return runDesignTeam({
           graph: options.store.graph,
           tasks,
           concurrency,
           signal: abortSignal,
-          runWorker: (task, { workerId, registry }) =>
+          runWorker: (task, { workerId, registry, writeMutex }) =>
             runDesignTeamWorker({
               store: options.store,
               model: options.model,
@@ -104,6 +133,7 @@ export function createDesignTeamTools(options: DesignTeamToolOptions) {
               task,
               workerId,
               registry,
+              writeMutex,
               encodeModelImage: options.encodeModelImage,
               signal: abortSignal,
               onTranscript: options.onTranscript

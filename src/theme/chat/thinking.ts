@@ -25,11 +25,11 @@ export default {
       'relative flex h-7 items-center rounded-full border border-(--panel-tab-track-border) bg-(--panel-tab-track-bg)',
     notchThumb:
       'um-notch-thumb pointer-events-none bg-(--panel-tab-active-bg) shadow-(--panel-tab-active-shadow)',
-    notchDots: 'pointer-events-none relative z-10 grid w-full grid-cols-7 items-center',
+    notchDots: 'pointer-events-none relative z-10 grid w-full items-center',
     notchDot:
       'mx-auto size-1 rounded-full bg-muted/45 transition-transform duration-150 data-[active=true]:scale-125 data-[active=true]:bg-surface',
     notchRange: 'absolute inset-0 z-20 h-7 w-full cursor-pointer opacity-0',
-    notchLabels: 'grid grid-cols-7 gap-0.5',
+    notchLabels: 'grid gap-0.5',
     notchLabel: [
       'cursor-pointer truncate rounded px-0.5 py-0.5 text-center text-4xs text-muted transition-[color,transform] duration-150 hover:text-surface',
       'data-[active=true]:-translate-y-0.5 data-[active=true]:font-semibold data-[active=true]:text-surface',

@@ -223,11 +223,6 @@ function groupKey(group: MessagePartGroup): string {
               :class="ui.bubble()"
             >
               <ChatMarkdown :content="group.part.text" :mode="markdownMode" />
-              <span
-                v-if="streaming && group.index === lastAssistantTextPartIndex"
-                class="chat-stream-dot mt-1 inline-block size-1.5 rounded-full bg-primary/70 align-middle"
-                aria-hidden="true"
-              />
               <!-- Hover/focus-revealed usage pill at the bottom-end corner. -->
               <div v-if="usageOnHover && showsUsage(group.index)" :class="ui.corner()">
                 <span :class="ui.parts()" data-slot="chat-reply-usage">

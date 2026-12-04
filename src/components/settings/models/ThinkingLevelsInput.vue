@@ -1,24 +1,29 @@
 <script setup lang="ts">
 import { uniq } from 'es-toolkit/array'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
+import { vTestId } from '@open-pencil/vue/testing'
 
 import { THINKING_LEVELS, type ThinkingLevel } from '@/app/ai/models'
 import {
-  parseThinkingLevelKeys,
+  isBuiltInThinkingLevel,
   resolveModelThinkingLevels,
-  THINKING_LEVEL_PRESETS
+  THINKING_LEVEL_PRESETS,
+  thinkingLevelLabel
 } from '@/app/ai/models/thinking'
 
 const modelValue = defineModel<ThinkingLevel[]>({ default: () => [] })
+const customLabels = defineModel<Record<string, string>>('labels', { default: () => ({}) })
 const emit = defineEmits<{ change: [levels: readonly ThinkingLevel[]] }>()
 
 const ai = useMessages('ai')
 const draftKey = ref('')
-const inputRef = useTemplateRef<HTMLInputElement>('inputRef')
+const draftLabel = ref('')
 
 const activeLevels = computed(() => resolveModelThinkingLevels(modelValue.value))
+const activeSet = computed(() => new Set(activeLevels.value))
+
 const isCustomized = computed(
   () =>
     modelValue.value.length > 0 &&
@@ -27,6 +32,14 @@ const isCustomized = computed(
       THINKING_LEVELS.every((level, index) => modelValue.value[index] === level)
     )
 )
+
+const builtInOrder = new Map<string, number>(
+  THINKING_LEVELS.map((level, index) => [level, index])
+)
+
+function labelFor(key: ThinkingLevel): string {
+  return thinkingLevelLabel(key, ai.value, customLabels.value)
+}
 
 function commitLevels(next: readonly ThinkingLevel[]): void {
   const cleaned = uniq(next.map((item) => item.trim()).filter((item) => item.length > 0))
@@ -38,50 +51,56 @@ function commitLevels(next: readonly ThinkingLevel[]): void {
   emit('change', cleaned)
 }
 
-function addFromInput(): void {
-  const keys = parseThinkingLevelKeys(draftKey.value)
-  if (keys.length === 0) return
-  commitLevels([...activeLevels.value, ...keys])
-  draftKey.value = ''
+function toggleBuiltIn(level: ThinkingLevel): void {
+  if (activeSet.value.has(level)) {
+    if (activeLevels.value.length <= 1) return
+    commitLevels(activeLevels.value.filter((item) => item !== level))
+    return
+  }
+  // Keep built-in levels ordered low -> high while preserving any custom levels in place.
+  const next = [...activeLevels.value, level]
+  const builtIns = next
+    .filter((item) => isBuiltInThinkingLevel(item))
+    .sort((a, b) => (builtInOrder.get(a) ?? 99) - (builtInOrder.get(b) ?? 99))
+  const customs = next.filter((item) => !isBuiltInThinkingLevel(item))
+  commitLevels([...builtIns, ...customs])
 }
 
-function removeKey(key: ThinkingLevel): void {
+function addCustomLevel(): void {
+  const key = draftKey.value.trim()
+  if (!key) return
+  const label = draftLabel.value.trim()
+  if (label) {
+    customLabels.value = { ...customLabels.value, [key]: label }
+  }
+  commitLevels([...activeLevels.value, key])
+  draftKey.value = ''
+  draftLabel.value = ''
+}
+
+function removeLevel(key: ThinkingLevel): void {
   if (activeLevels.value.length <= 1) return
   commitLevels(activeLevels.value.filter((item) => item !== key))
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
-    if (draftKey.value.trim()) {
-      event.preventDefault()
-      addFromInput()
-    }
-    return
-  }
-  if (event.key === 'Backspace' && draftKey.value.length === 0 && activeLevels.value.length > 1) {
-    event.preventDefault()
-    commitLevels(activeLevels.value.slice(0, -1))
-  }
-}
-
-function onPaste(event: ClipboardEvent): void {
-  const text = event.clipboardData?.getData('text') ?? ''
-  if (!/[\s,，|;]/.test(text)) return
-  const keys = parseThinkingLevelKeys(text)
-  if (keys.length <= 1) return
-  event.preventDefault()
-  commitLevels(keys)
-  draftKey.value = ''
+function moveLevel(index: number, delta: -1 | 1): void {
+  const target = index + delta
+  if (target < 0 || target >= activeLevels.value.length) return
+  const next = [...activeLevels.value]
+  const [moved] = next.splice(index, 1)
+  next.splice(target, 0, moved)
+  commitLevels(next)
 }
 
 function applyPreset(levels: readonly ThinkingLevel[]): void {
   commitLevels(levels)
-  draftKey.value = ''
 }
 
 function resetAll(): void {
   modelValue.value = []
+  customLabels.value = {}
   draftKey.value = ''
+  draftLabel.value = ''
   emit('change', THINKING_LEVELS)
 }
 
@@ -94,49 +113,30 @@ function isPresetActive(levels: readonly ThinkingLevel[]): boolean {
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5" data-test-id="profile-custom-thinking-levels">
-    <div
-      class="flex min-h-8 flex-wrap items-center gap-1 rounded-md border border-border bg-panel px-2 py-1.5 transition-colors focus-within:border-accent"
-      @click="inputRef?.focus()"
-    >
-      <span
-        v-for="level in activeLevels"
-        :key="level"
-        class="inline-flex items-center gap-1 rounded border border-border bg-hover px-1.5 py-0.5 font-mono text-2xs text-surface"
+  <div class="flex flex-col gap-2.5" data-test-id="profile-custom-thinking-levels">
+    <!-- Quick presets & reset -->
+    <div class="flex flex-wrap items-center gap-1.5 text-2xs">
+      <button
+        type="button"
+        class="rounded border px-2 py-0.5 transition-colors"
+        :class="
+          !isCustomized
+            ? 'border-accent/50 bg-accent/10 font-medium text-accent'
+            : 'border-border bg-transparent text-muted hover:bg-hover hover:text-surface'
+        "
+        data-test-id="thinking-preset-default"
+        @click="resetAll"
       >
-        <span>{{ level }}</span>
-        <button
-          v-if="activeLevels.length > 1"
-          type="button"
-          class="inline-flex items-center text-muted transition-colors hover:text-surface"
-          :aria-label="`Remove ${level}`"
-          @click.stop="removeKey(level)"
-        >
-          <icon-ph-x class="size-2.5" aria-hidden="true" />
-        </button>
-      </span>
-      <input
-        ref="inputRef"
-        v-model="draftKey"
-        type="text"
-        class="min-w-28 flex-1 bg-transparent font-mono text-xs text-surface outline-none placeholder:font-sans placeholder:text-muted"
-        :aria-label="ai.thinkingLevelsAddPlaceholder"
-        :placeholder="ai.thinkingLevelsAddPlaceholder"
-        data-test-id="profile-custom-thinking-key-input"
-        @keydown="onKeydown"
-        @paste="onPaste"
-        @blur="addFromInput"
-      />
-    </div>
-    <div class="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
+        {{ ai.thinkingDefault }}
+      </button>
       <button
         v-for="preset in THINKING_LEVEL_PRESETS"
         :key="preset.id"
         type="button"
-        class="rounded border px-1.5 py-0.5 transition-colors"
+        class="rounded border px-2 py-0.5 transition-colors"
         :class="
           isPresetActive(preset.levels)
-            ? 'border-accent/50 bg-accent/10 text-accent'
+            ? 'border-accent/50 bg-accent/10 font-medium text-accent'
             : 'border-border bg-transparent text-muted hover:bg-hover hover:text-surface'
         "
         v-test-id="`thinking-preset-${preset.id}`"
@@ -144,13 +144,105 @@ function isPresetActive(levels: readonly ThinkingLevel[]): boolean {
       >
         {{ preset.label }}
       </button>
+    </div>
+
+    <!-- Built-in levels (ordered low -> high, showing both Value and Key) -->
+    <div class="flex flex-wrap gap-1.5">
       <button
-        v-if="isCustomized"
+        v-for="level in THINKING_LEVELS"
+        :key="level"
         type="button"
-        class="ms-auto rounded px-1.5 py-0.5 text-muted transition-colors hover:bg-hover hover:text-surface"
-        @click="resetAll"
+        class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-2xs transition-colors"
+        :class="
+          activeSet.has(level)
+            ? 'border-accent/50 bg-accent/10 text-surface'
+            : 'border-border bg-panel text-muted hover:bg-hover hover:text-surface'
+        "
+        v-test-id="`thinking-builtin-${level}`"
+        @click="toggleBuiltIn(level)"
       >
-        {{ ai.thinkingLevelsReset }}
+        <span class="font-medium">{{ labelFor(level) }}</span>
+        <span class="font-mono text-4xs text-muted">{{ level }}</span>
+      </button>
+    </div>
+
+    <!-- Active ordered list (shows Value + Key with low -> high ordering controls) -->
+    <div
+      class="flex flex-col divide-y divide-border/60 rounded-md border border-border bg-panel"
+      data-test-id="thinking-active-list"
+    >
+      <div
+        v-for="(level, index) in activeLevels"
+        :key="level"
+        class="flex items-center gap-2 px-2 py-1 text-2xs"
+      >
+        <span class="w-4 shrink-0 text-center font-mono text-4xs text-muted">{{ index + 1 }}</span>
+        <span class="min-w-0 flex-1 truncate font-medium text-surface">{{ labelFor(level) }}</span>
+        <span
+          class="shrink-0 rounded border border-border/70 bg-canvas px-1.5 py-0.5 font-mono text-4xs text-muted"
+        >
+          {{ level }}
+        </span>
+        <div class="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            class="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-surface disabled:opacity-30"
+            :disabled="index === 0"
+            :aria-label="`Move ${level} up`"
+            @click="moveLevel(index, -1)"
+          >
+            <icon-ph-arrow-up class="size-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-surface disabled:opacity-30"
+            :disabled="index === activeLevels.length - 1"
+            :aria-label="`Move ${level} down`"
+            @click="moveLevel(index, 1)"
+          >
+            <icon-ph-arrow-down class="size-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-hover hover:text-surface disabled:opacity-30"
+            :disabled="activeLevels.length <= 1"
+            :aria-label="`Remove ${level}`"
+            @click="removeLevel(level)"
+          >
+            <icon-ph-x class="size-3" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add custom Key + Value -->
+    <div class="flex items-center gap-1.5">
+      <input
+        v-model="draftKey"
+        type="text"
+        class="h-7 min-w-0 flex-1 rounded-md border border-border bg-panel px-2 font-mono text-xs text-surface outline-none placeholder:font-sans placeholder:text-muted focus:border-accent"
+        placeholder="Key (e.g. max)"
+        aria-label="Thinking level key"
+        data-test-id="profile-custom-thinking-key-input"
+        @keydown.enter.prevent="addCustomLevel"
+      />
+      <input
+        v-model="draftLabel"
+        type="text"
+        class="h-7 min-w-0 flex-1 rounded-md border border-border bg-panel px-2 text-xs text-surface outline-none placeholder:text-muted focus:border-accent"
+        placeholder="Value (e.g. 极限)"
+        aria-label="Thinking level value"
+        data-test-id="profile-custom-thinking-label-input"
+        @keydown.enter.prevent="addCustomLevel"
+      />
+      <button
+        type="button"
+        class="h-7 shrink-0 rounded-md border border-border bg-panel px-2.5 text-2xs font-medium text-surface transition-colors hover:bg-hover disabled:opacity-40"
+        :disabled="!draftKey.trim()"
+        data-test-id="profile-custom-thinking-add-btn"
+        @click="addCustomLevel"
+      >
+        {{ ai.thinkingLevelsAddAction }}
       </button>
     </div>
   </div>

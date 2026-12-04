@@ -98,4 +98,19 @@ describe('custom per-model thinking levels', () => {
       'max'
     ])
   })
+
+  test('supports custom display labels (key + value) in thinkingLevelLabel and thinkingLevelOptions', () => {
+    const customLabels = { max: '极限思考', ultra: '超强推理' }
+    expect(thinkingLevelLabel('max', LABELS, customLabels)).toBe('极限思考')
+    expect(thinkingLevelLabel('ultra', LABELS, customLabels)).toBe('超强推理')
+    expect(thinkingLevelLabel('low', LABELS, customLabels)).toBe('Low')
+
+    const options = thinkingLevelOptions(LABELS, ['off', 'low', 'max', 'ultra'], customLabels)
+    expect(options).toEqual([
+      { value: 'off', label: 'Off' },
+      { value: 'low', label: 'Low' },
+      { value: 'max', label: '极限思考' },
+      { value: 'ultra', label: '超强推理' }
+    ])
+  })
 })

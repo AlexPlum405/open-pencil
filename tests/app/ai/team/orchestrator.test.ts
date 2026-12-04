@@ -5,6 +5,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { appendTeamModeContext, stripModelNotes } from '@/app/ai/chat/context'
 import {
   buildTeamModeContext,
+  CanvasWriteMutex,
   isNodeWithinSubtree,
   MAX_TEAM_CONCURRENCY,
   RATE_LIMIT_DEGRADED_CONCURRENCY,
@@ -36,12 +37,20 @@ describe('subtree ownership lock and scope guard', () => {
     expect(isNodeWithinSubtree(graph, pricingSlot.id, heroSlot.id)).toBe(false)
     expect(isNodeWithinSubtree(graph, skeleton.id, heroSlot.id)).toBe(false)
 
-    // Allowed: render replacing own slot, updating own child, reading global variables
+    // Allowed: render inside own slot via parent_id, replace/update own child, reading global variables
     expect(
       validateScopedToolCall(
         graph,
         'render',
-        { replace_id: heroSlot.id, jsx: '<Frame />' },
+        { parent_id: heroSlot.id, jsx: '<Frame />' },
+        heroSlot.id
+      ).allowed
+    ).toBe(true)
+    expect(
+      validateScopedToolCall(
+        graph,
+        'render',
+        { replace_id: heroChild.id, jsx: '<Text>Hi</Text>' },
         heroSlot.id
       ).allowed
     ).toBe(true)
@@ -50,7 +59,21 @@ describe('subtree ownership lock and scope guard', () => {
     ).toBe(true)
     expect(validateScopedToolCall(graph, 'list_variables', {}, heroSlot.id).allowed).toBe(true)
 
-    // Blocked: editing sibling slot, deleting parent skeleton, missing target, recursive team dispatch
+    // Blocked: replacing or mutating the slot shell itself, editing sibling slot, deleting parent skeleton, missing target, recursive team dispatch
+    expect(
+      validateScopedToolCall(
+        graph,
+        'render',
+        { replace_id: heroSlot.id, jsx: '<Frame />' },
+        heroSlot.id
+      ).allowed
+    ).toBe(false)
+    expect(
+      validateScopedToolCall(graph, 'update_node', { id: heroSlot.id }, heroSlot.id).allowed
+    ).toBe(false)
+    expect(
+      validateScopedToolCall(graph, 'delete_node', { id: heroSlot.id }, heroSlot.id).allowed
+    ).toBe(false)
     expect(
       validateScopedToolCall(graph, 'render', { replace_id: pricingSlot.id }, heroSlot.id).allowed
     ).toBe(false)
@@ -158,5 +181,64 @@ describe('spatial-partition concurrent team orchestrator', () => {
 
     setTeamParallelMode(false)
     expect(buildTeamModeContext()).toBe('')
+  })
+
+  test('serializes canvas writes via CanvasWriteMutex, rolls back failed slot writes, and reports postCheck', async () => {
+    const mutex = new CanvasWriteMutex()
+    let concurrentWriters = 0
+    let maxWriters = 0
+    await Promise.all(
+      [1, 2, 3].map(() =>
+        mutex.runExclusive(async () => {
+          concurrentWriters += 1
+          maxWriters = Math.max(maxWriters, concurrentWriters)
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 5)
+          })
+          concurrentWriters -= 1
+        })
+      )
+    )
+    expect(maxWriters).toBe(1)
+
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const okSlot = graph.createNode('FRAME', page.id, { name: 'slot-ok', width: 1200, height: 400 })
+    const failSlot = graph.createNode('FRAME', page.id, {
+      name: 'slot-fail',
+      width: 1200,
+      height: 400
+    })
+
+    const result = await runDesignTeam({
+      graph,
+      tasks: [
+        { title: 'OK Slot', slotNodeId: okSlot.id, brief: 'Build ok' },
+        { title: 'Fail Slot', slotNodeId: failSlot.id, brief: 'Build fail' }
+      ],
+      runWorker: async (task, { writeMutex }) => {
+        await writeMutex.runExclusive(() => {
+          graph.createNode('TEXT', task.slotNodeId, { name: 'Generated Child' })
+        })
+        if (task.slotNodeId === failSlot.id) {
+          throw new Error('Crash mid-render')
+        }
+        return {
+          title: task.title,
+          slotNodeId: task.slotNodeId,
+          finalRootId: task.slotNodeId,
+          status: 'completed',
+          summary: 'Done'
+        }
+      }
+    })
+
+    expect(result.succeeded).toBe(1)
+    expect(result.failed).toBe(1)
+    expect(graph.getNode(okSlot.id)?.childIds.length).toBe(1)
+    // Partial child created by the failed worker must be rolled back cleanly.
+    expect(graph.getNode(failSlot.id)?.childIds.length).toBe(0)
+    expect(result.postCheck.checkedSlots).toBe(1)
+    expect(result.postCheck.emptySlots).toEqual([])
   })
 })

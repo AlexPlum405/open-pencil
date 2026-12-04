@@ -30,7 +30,15 @@ export async function analyzeAttachedImages(
     inspect: generateText
   }
 ): Promise<string> {
-  const runtime = await dependencies.createRuntime('vision')
+  let runtime: Awaited<ReturnType<ImageAnalysisDependencies['createRuntime']>>
+  try {
+    runtime = await dependencies.createRuntime('vision')
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('must support image input')) {
+      throw new VisionModelUnavailableError()
+    }
+    throw error
+  }
   // Pi holds no Vision: its companion takes a chat turn's text and nothing else.
   if (!runtime || !answersQuestions(runtime)) throw new VisionModelUnavailableError()
 

@@ -1,4 +1,5 @@
 export {
+  CanvasWriteMutex,
   DEFAULT_TEAM_CONCURRENCY,
   MAX_TEAM_CONCURRENCY,
   MAX_TEAM_TASKS,
@@ -6,6 +7,8 @@ export {
   isRateLimitError,
   runDesignTeam,
   type DesignTeamOrchestratorOptions,
+  type DesignTeamPostCheck,
+  type DesignTeamPostCheckIssue,
   type DesignTeamRunResult,
   type DesignTeamTask,
   type DesignTeamWorkerResult

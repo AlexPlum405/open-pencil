@@ -1,5 +1,7 @@
 import type { Ref } from 'vue'
 
+import { errorMessage } from '@open-pencil/std/errors'
+
 import { AgentSetupError, type AgentSetupProblem } from '@/app/ai/agents/setup/readiness'
 import { VisionModelUnavailableError } from '@/app/ai/attachment/image/analyze'
 import { CloudAIUnavailableError } from '@/app/ai/models/runtime'
@@ -44,5 +46,8 @@ export function reportSubmissionError(options: SubmissionErrorOptions, error: un
     })
     return
   }
-  options.reportError(options.messages.value.requestFailed)
+  const detail = errorMessage(error).trim()
+  options.reportError(
+    detail ? `${options.messages.value.requestFailed}: ${detail}` : options.messages.value.requestFailed
+  )
 }

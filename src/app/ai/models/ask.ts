@@ -54,9 +54,15 @@ export function answersQuestions(runtime: AIModelRuntime): boolean {
 function callSettings(runtime: DirectAIModelRuntime, { maxOutputTokens, thinking }: ModelQuestion) {
   const { connection, profile } = runtime.role
   const thinksAnyway = thinking === 'off' && runtime.minReasoningEffort !== undefined
+  const activelyThinking =
+    thinksAnyway ||
+    (thinking !== 'off' &&
+      profile.thinkingLevel !== 'off' &&
+      profile.thinkingLevel !== 'default' &&
+      profile.thinkingLevel !== 'none')
   return {
     maxOutputTokens:
-      maxOutputTokens === undefined || thinksAnyway
+      maxOutputTokens === undefined || activelyThinking
         ? profile.maxOutputTokens
         : Math.min(profile.maxOutputTokens, maxOutputTokens),
     ...(thinking === 'off'

@@ -25,7 +25,13 @@ export function isBuiltInThinkingLevel(level: string): level is BuiltInThinkingL
   return Object.hasOwn(LABEL_KEYS, level)
 }
 
-export function thinkingLevelLabel(level: ThinkingLevel, labels: ThinkingLevelLabels): string {
+export function thinkingLevelLabel(
+  level: ThinkingLevel,
+  labels: ThinkingLevelLabels,
+  customLabels?: Readonly<Record<string, string>> | null
+): string {
+  const custom = customLabels?.[level]?.trim()
+  if (custom) return custom
   if (isBuiltInThinkingLevel(level)) return labels[LABEL_KEYS[level]]
   return level
 }
@@ -57,6 +63,28 @@ export function parseThinkingLevelKeys(raw: string): ThinkingLevel[] {
   )
 }
 
+export function normalizeCustomThinkingLevels(
+  levels?: readonly ThinkingLevel[]
+): ThinkingLevel[] | undefined {
+  if (!levels || levels.length === 0) return undefined
+  const cleaned = uniq(levels.map((level) => level.trim()).filter((level) => level.length > 0))
+  if (cleaned.length === 0) return undefined
+  const isDefaultAll =
+    cleaned.length === THINKING_LEVELS.length &&
+    THINKING_LEVELS.every((level, index) => cleaned[index] === level)
+  return isDefaultAll ? undefined : cleaned
+}
+
+export function normalizeThinkingLevelLabels(
+  labels?: Readonly<Record<string, string>>
+): Record<string, string> | undefined {
+  if (!labels) return undefined
+  const entries = Object.entries(labels)
+    .map(([key, value]) => [key.trim(), value.trim()] as const)
+    .filter(([key, value]) => key.length > 0 && value.length > 0)
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined
+}
+
 /**
  * Resolves the ordered list of thinking levels a model profile offers.
  * When `customLevels` is omitted or empty, all built-in levels are offered.
@@ -71,10 +99,11 @@ export function resolveModelThinkingLevels(
 
 export function thinkingLevelOptions(
   labels: ThinkingLevelLabels,
-  allowedLevels?: readonly ThinkingLevel[] | null
+  allowedLevels?: readonly ThinkingLevel[] | null,
+  customLabels?: Readonly<Record<string, string>> | null
 ) {
   const levels = resolveModelThinkingLevels(allowedLevels)
-  return levels.map((value) => ({ value, label: thinkingLevelLabel(value, labels) }))
+  return levels.map((value) => ({ value, label: thinkingLevelLabel(value, labels, customLabels) }))
 }
 
 /** ACP agents choose their own reasoning; API models and Pi accept a level. */

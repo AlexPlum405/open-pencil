@@ -25,12 +25,48 @@ export interface DesignTeamWorkerResult {
   rateLimited?: boolean
 }
 
+export interface DesignTeamPostCheckIssue {
+  slotNodeId: string
+  title: string
+  message: string
+}
+
+export interface DesignTeamPostCheck {
+  checkedSlots: number
+  emptySlots: string[]
+  issues: DesignTeamPostCheckIssue[]
+}
+
 export interface DesignTeamRunResult {
   results: DesignTeamWorkerResult[]
   succeeded: number
   failed: number
   concurrencyUsed: number
   degradedForRateLimit: boolean
+  postCheck: DesignTeamPostCheck
+}
+
+/**
+ * Serializes mutations to the shared SceneGraph so concurrent workers think in parallel
+ * while acting as a single real-document writer during canvas commits (mirroring
+ * ZSeven-W/openpencil's single-writer replay discipline).
+ */
+export class CanvasWriteMutex {
+  private tail: Promise<void> = Promise.resolve()
+
+  async runExclusive<T>(fn: () => Promise<T> | T): Promise<T> {
+    const previous = this.tail
+    let release!: () => void
+    this.tail = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await previous
+    try {
+      return await fn()
+    } finally {
+      release()
+    }
+  }
 }
 
 export function isRateLimitError(error: unknown): boolean {
@@ -51,7 +87,11 @@ export interface DesignTeamOrchestratorOptions {
   signal?: AbortSignal
   runWorker: (
     task: DesignTeamTask,
-    context: { workerId: string; registry: SubtreeOwnershipRegistry }
+    context: {
+      workerId: string
+      registry: SubtreeOwnershipRegistry
+      writeMutex: CanvasWriteMutex
+    }
   ) => Promise<DesignTeamWorkerResult>
 }
 
@@ -86,6 +126,8 @@ export async function runDesignTeam(
   const retryDelayMs = options.retryDelayMs ?? 1_500
   const tasks = options.tasks.slice(0, MAX_TEAM_TASKS)
   const registry = new SubtreeOwnershipRegistry()
+  const writeMutex = new CanvasWriteMutex()
+  const initialSlotChildren = new Map<string, Set<string>>()
 
   let maxConcurrency = clampConcurrency(options.concurrency)
   let degradedForRateLimit = false
@@ -109,7 +151,21 @@ export async function runDesignTeam(
       }
       continue
     }
+    initialSlotChildren.set(task.slotNodeId, new Set(graph.getNode(task.slotNodeId)?.childIds))
     validIndices.push(index)
+  }
+
+  async function rollbackFailedSlot(slotNodeId: string): Promise<void> {
+    const baseline = initialSlotChildren.get(slotNodeId)
+    if (!baseline) return
+    await writeMutex.runExclusive(() => {
+      const slot = graph.getNode(slotNodeId)
+      if (!slot) return
+      const extraChildren = slot.childIds.filter((childId) => !baseline.has(childId))
+      for (const childId of extraChildren) {
+        graph.deleteNode(childId)
+      }
+    })
   }
 
   let cursor = 0
@@ -119,14 +175,18 @@ export async function runDesignTeam(
     const task = tasks[taskIndex]
     const workerId = `team-worker-${taskIndex + 1}`
     try {
-      let attemptResult = await runWorker(task, { workerId, registry })
+      let attemptResult = await runWorker(task, { workerId, registry, writeMutex })
       if (attemptResult.status === 'failed' && attemptResult.rateLimited && !signal?.aborted) {
         degradedForRateLimit = true
         maxConcurrency = Math.min(maxConcurrency, RATE_LIMIT_DEGRADED_CONCURRENCY)
+        await rollbackFailedSlot(task.slotNodeId)
         await delay(retryDelayMs, signal)
         if (!signal?.aborted) {
-          attemptResult = await runWorker(task, { workerId, registry })
+          attemptResult = await runWorker(task, { workerId, registry, writeMutex })
         }
+      }
+      if (attemptResult.status === 'failed') {
+        await rollbackFailedSlot(task.slotNodeId)
       }
       results[taskIndex] = attemptResult
     } catch (error) {
@@ -135,6 +195,7 @@ export async function runDesignTeam(
         degradedForRateLimit = true
         maxConcurrency = Math.min(maxConcurrency, RATE_LIMIT_DEGRADED_CONCURRENCY)
       }
+      await rollbackFailedSlot(task.slotNodeId)
       results[taskIndex] = {
         title: task.title,
         slotNodeId: task.slotNodeId,
@@ -198,12 +259,40 @@ export async function runDesignTeam(
     }
   })
 
+  const emptySlots: string[] = []
+  const issues: DesignTeamPostCheckIssue[] = []
+  for (const item of finalResults) {
+    if (item.status !== 'completed') continue
+    const node = graph.getNode(item.finalRootId)
+    if (!node) {
+      issues.push({
+        slotNodeId: item.slotNodeId,
+        title: item.title,
+        message: `Completed slot "${item.finalRootId}" is missing from the canvas.`
+      })
+      continue
+    }
+    if (node.childIds.length === 0) {
+      emptySlots.push(item.slotNodeId)
+      issues.push({
+        slotNodeId: item.slotNodeId,
+        title: item.title,
+        message: `Slot "${item.slotNodeId}" has 0 children after completion.`
+      })
+    }
+  }
+
   const succeeded = finalResults.filter((item) => item.status === 'completed').length
   return {
     results: finalResults,
     succeeded,
     failed: finalResults.length - succeeded,
     concurrencyUsed: maxConcurrency,
-    degradedForRateLimit
+    degradedForRateLimit,
+    postCheck: {
+      checkedSlots: succeeded,
+      emptySlots,
+      issues
+    }
   }
 }
