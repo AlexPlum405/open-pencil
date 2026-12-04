@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -31,7 +31,23 @@ import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 import { chatToolCardTheme } from './ui'
 
 /** `undone`: the user undid the call's edit, by Undo or the chat's Revert. */
-const { part, undone = false } = defineProps<{ part: ToolCallPart; undone?: boolean }>()
+const {
+  part,
+  undone = false,
+  defaultOpen = false
+} = defineProps<{ part: ToolCallPart; undone?: boolean; defaultOpen?: boolean }>()
+const open = ref(defaultOpen)
+const userToggled = ref(false)
+watch(
+  () => defaultOpen,
+  (next) => {
+    if (!userToggled.value) open.value = next
+  }
+)
+function updateOpen(value: boolean): void {
+  open.value = value
+  userToggled.value = true
+}
 const ai = useMessages('ai')
 const ui = chatToolCardTheme()
 
@@ -89,10 +105,12 @@ function json(value: unknown): string {
 
 <template>
   <CollapsibleRoot
+    :open="open"
     :class="ui.root()"
     :data-tool-state="state"
     :data-undone="undone"
     data-slot="chat-tool-call"
+    @update:open="updateOpen"
   >
     <!-- Start loading CodeMirror on hover, so it is ready by the time the call opens. -->
     <CollapsibleTrigger

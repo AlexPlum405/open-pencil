@@ -6,6 +6,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import {
   changePreviewSize,
   chatAnimationStyle,
+  chatProcessCollapse,
   compactAutomatically,
   maxAgentSteps,
   reasoningDisplay,
@@ -53,6 +54,11 @@ const animationStyleOptions = computed(() => [
   { value: 'restrained' as const, label: settings.value.chatAnimationRestrained },
   { value: 'expressive' as const, label: settings.value.chatAnimationExpressive }
 ])
+const processCollapseOptions = computed(() => [
+  { value: 'compact' as const, label: ai.value.processCollapseCompact },
+  { value: 'balanced' as const, label: ai.value.processCollapseBalanced },
+  { value: 'verbose' as const, label: ai.value.processCollapseVerbose }
+])
 </script>
 
 <template>
@@ -72,6 +78,21 @@ const animationStyleOptions = computed(() => [
           :options="animationStyleOptions"
           :ui="settingsSelectUI"
           data-test-id="settings-chat-animation-style"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.processCollapse"
+        :description="ai.processCollapseHint"
+        :modified="chatProcessCollapse !== defaults.processCollapse"
+        class="max-sm:flex-col max-sm:items-stretch"
+        @reset="chatProcessCollapse = defaults.processCollapse"
+      >
+        <AppSelect
+          v-model="chatProcessCollapse"
+          :label="ai.processCollapse"
+          :options="processCollapseOptions"
+          :ui="settingsSelectUI"
+          data-test-id="settings-chat-process-collapse"
         />
       </SettingsRow>
       <SettingsRow

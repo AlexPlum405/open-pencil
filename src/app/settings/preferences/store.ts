@@ -39,6 +39,10 @@ export type WindowFrame = (typeof WINDOW_FRAMES)[number]
 export const REASONING_DISPLAYS = ['collapsed', 'while-thinking', 'expanded'] as const
 export type ReasoningDisplay = (typeof REASONING_DISPLAYS)[number]
 
+export const CHAT_PROCESS_COLLAPSE_LEVELS = ['compact', 'balanced', 'verbose'] as const
+/** How much of each turn's reasoning, image analysis, and tool trace stays expanded. */
+export type ChatProcessCollapseLevel = (typeof CHAT_PROCESS_COLLAPSE_LEVELS)[number]
+
 export const CHANGE_PREVIEW_SIZES = ['off', 'small', 'medium', 'large'] as const
 /** How large the before/after images kept for each AI edit are; `off` keeps only the JSX diff. */
 export type ChangePreviewSize = (typeof CHANGE_PREVIEW_SIZES)[number]
@@ -172,6 +176,7 @@ export interface AppPreferences {
   }
   chat: {
     reasoningDisplay: ReasoningDisplay
+    processCollapse: ChatProcessCollapseLevel
     maxAgentSteps: number
     changePreviewSize: ChangePreviewSize
     /** Whether the view follows our AI agents while they work. */
@@ -228,6 +233,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   },
   chat: {
     reasoningDisplay: 'collapsed',
+    processCollapse: 'balanced',
     maxAgentSteps: DEFAULT_AGENT_STEPS,
     changePreviewSize: 'medium',
     followAgents: true,
@@ -295,6 +301,10 @@ const appPreferencesSchema = section({
   }),
   chat: section({
     reasoningDisplay: v.fallback(v.picklist(REASONING_DISPLAYS), defaults.chat.reasoningDisplay),
+    processCollapse: v.fallback(
+      v.picklist(CHAT_PROCESS_COLLAPSE_LEVELS),
+      defaults.chat.processCollapse
+    ),
     maxAgentSteps: v.fallback(
       v.pipe(v.unknown(), v.transform(resolveAgentStepLimit)),
       defaults.chat.maxAgentSteps

@@ -89,7 +89,8 @@ export function useChatSubmission(options: SubmissionOptions) {
         editor,
         submission.modelText,
         submission.images,
-        abortController.signal
+        abortController.signal,
+        messageId
       ))
     } catch (error) {
       currentChat.messages = currentChat.messages.filter((message) => message.id !== messageId)

@@ -2,6 +2,7 @@ import { useIntervalFn } from '@vueuse/core'
 
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
 
+import type { ImageAnalysisRecord } from '@/app/ai/attachment/image/findings'
 import { IMAGE_ATTACHMENT_MAX_EDGE } from '@/app/ai/attachment/image/prepare'
 import { setImageAnalysisProgress } from '@/app/ai/attachment/image/progress'
 import type { PreparedImageAttachment } from '@/app/ai/attachment/image/types'
@@ -28,6 +29,15 @@ export class VisionModelUnavailableError extends Error {
 }
 
 async function resolveVisionRuntime(dependencies: ImageAnalysisDependencies) {
+  const design = await dependencies.createRuntime('design').catch(() => null)
+  if (
+    design &&
+    answersQuestions(design) &&
+    Array.isArray(design.role.profile.capabilities) &&
+    design.role.profile.capabilities.includes('vision')
+  ) {
+    return design
+  }
   let runtime: Awaited<ReturnType<ImageAnalysisDependencies['createRuntime']>>
   try {
     runtime = await dependencies.createRuntime('vision')
@@ -36,16 +46,6 @@ async function resolveVisionRuntime(dependencies: ImageAnalysisDependencies) {
       throw new VisionModelUnavailableError()
     }
     throw error
-  }
-  if (!runtime) {
-    const fallback = await dependencies.createRuntime('design').catch(() => null)
-    if (
-      fallback &&
-      answersQuestions(fallback) &&
-      fallback.role.profile.capabilities.includes('vision')
-    ) {
-      runtime = fallback
-    }
   }
   // Pi holds no Vision: its companion takes a chat turn's text and nothing else.
   if (!runtime || !answersQuestions(runtime)) throw new VisionModelUnavailableError()
@@ -100,7 +100,7 @@ async function appendSelectionSnapshot(
   if (selection) content.push({ mediaType: 'image/png', data: selection })
 }
 
-export async function analyzeAttachedImages(
+export async function analyzeAttachedImagesWithRecord(
   store: EditorStore,
   instruction: string,
   images: PreparedImageAttachment[],
@@ -108,7 +108,7 @@ export async function analyzeAttachedImages(
     createRuntime: createAIModelRuntime
   },
   signal?: AbortSignal
-): Promise<string> {
+): Promise<{ findings: string; record: ImageAnalysisRecord }> {
   const runtime = await resolveVisionRuntime(dependencies)
   const modelLabel = visionModelLabel(runtime)
 
@@ -172,7 +172,11 @@ export async function analyzeAttachedImages(
     if (!findings.trim()) {
       throw new Error(`模型 ${modelLabel} 返回了空的视觉分析结果。`)
     }
-    return findings
+    const durationSeconds = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000))
+    return {
+      findings,
+      record: { model: modelLabel, durationSeconds, findings }
+    }
   } catch (error) {
     if (state.timeoutReason && !signal?.aborted) {
       throw new Error(state.timeoutReason)
@@ -185,6 +189,25 @@ export async function analyzeAttachedImages(
     signal?.removeEventListener('abort', onParentAbort)
     setImageAnalysisProgress('')
   }
+}
+
+export async function analyzeAttachedImages(
+  store: EditorStore,
+  instruction: string,
+  images: PreparedImageAttachment[],
+  dependencies: ImageAnalysisDependencies = {
+    createRuntime: createAIModelRuntime
+  },
+  signal?: AbortSignal
+): Promise<string> {
+  const { findings } = await analyzeAttachedImagesWithRecord(
+    store,
+    instruction,
+    images,
+    dependencies,
+    signal
+  )
+  return findings
 }
 
 export function designMessageWithImageFindings(

@@ -1,4 +1,5 @@
-import { analyzeAttachedImages } from '@/app/ai/attachment/image/analyze'
+import { analyzeAttachedImagesWithRecord } from '@/app/ai/attachment/image/analyze'
+import { setMessageImageAnalysis } from '@/app/ai/attachment/image/findings'
 import { prepareImageAttachment } from '@/app/ai/attachment/image/prepare'
 import type { ImageAttachmentDraft } from '@/app/ai/attachment/image/types'
 import type { EditorStore } from '@/app/editor/active-store'
@@ -8,9 +9,17 @@ export async function prepareSubmittedImages(
   editor: EditorStore,
   text: string,
   images: ImageAttachmentDraft[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  messageId?: string
 ) {
   const prepared = await Promise.all(images.map((image) => prepareImageAttachment(image.file)))
-  const findings = await analyzeAttachedImages(editor, text, prepared, undefined, signal)
+  const { findings, record } = await analyzeAttachedImagesWithRecord(
+    editor,
+    text,
+    prepared,
+    undefined,
+    signal
+  )
+  if (messageId) setMessageImageAnalysis(messageId, record)
   return { prepared, findings }
 }

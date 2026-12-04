@@ -1,6 +1,7 @@
 import { params } from '@nanostores/i18n'
 
 import { aiDesignContextDefaults } from './ai/design-context'
+import { aiProcessTraceDefaults } from './ai/process-trace'
 export const aiMessageDefaults = {
   jumpToLatest: 'Jump to latest',
   chatSettings: 'Chat',
@@ -579,8 +580,6 @@ export const aiMessageDefaults = {
   tokenUsageHidden: 'Hidden',
   replyTokens: params('{input} in · {output} out'),
   replyCachedTokens: params('{cached} cached'),
-  chatWorking: 'Working…',
-  thinkingElapsed: params('Thinking · {seconds}s'),
   historyToday: 'Today',
   historyYesterday: 'Yesterday',
   historyEarlier: 'Earlier',
@@ -596,5 +595,6 @@ export const aiMessageDefaults = {
   starterSlidesSummary: 'Add a key takeaways closing slide',
   skillErrorNoDescription: 'The SKILL.md frontmatter has no description.',
   skillErrorNoName: 'The SKILL.md frontmatter has no name.',
-  ...aiDesignContextDefaults
+  ...aiDesignContextDefaults,
+  ...aiProcessTraceDefaults
 } as const

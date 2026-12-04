@@ -10,6 +10,7 @@ import { asDouble } from '@open-pencil/test-support/doubles'
 import type { AgentQuestion } from '@/app/ai/agents/acp/oneoff'
 import {
   analyzeAttachedImages,
+  analyzeAttachedImagesWithRecord,
   designMessageWithImageFindings,
   VisionModelUnavailableError,
   type ImageAnalysisDependencies
@@ -168,22 +169,78 @@ describe('image attachment analysis', () => {
     })
   })
 
-  test('falls back to a vision-capable design model when Vision role is unassigned', async () => {
+  test('prefers active vision-capable design model over stale Vision role', async () => {
+    const store = asDouble<EditorStore>({ state: { selectedIds: new Set() } })
+    const askedRoles: string[] = []
+    const { findings, record } = await analyzeAttachedImagesWithRecord(
+      store,
+      'Extract UI kit',
+      [image],
+      {
+        createRuntime: async (role) => {
+          askedRoles.push(role)
+          if (role === 'vision') return null
+          return {
+            kind: 'direct',
+            model: {} as LanguageModel,
+            role: {
+              requestedRole: 'design',
+              profile: {
+                name: 'Minimax-m4',
+                modelID: 'anthropic/claude-sonnet-4.6',
+                customModelID: '',
+                capabilities: ['tools', 'vision'],
+                maxOutputTokens: 8000,
+                thinkingLevel: ''
+              },
+              connection: { providerID: 'openrouter' }
+            }
+          } as never
+        },
+        inspect: async () => ({ text: 'Detected dark SaaS sidebar and table.' }) as never
+      }
+    )
+
+    expect(askedRoles).toEqual(['design'])
+    expect(findings).toBe('Detected dark SaaS sidebar and table.')
+    expect(record.model).toBe('Minimax-m4')
+    expect(record.findings).toBe('Detected dark SaaS sidebar and table.')
+  })
+
+  test('falls back to configured Vision role when design model lacks vision capability', async () => {
     const store = asDouble<EditorStore>({ state: { selectedIds: new Set() } })
     const askedRoles: string[] = []
     const findings = await analyzeAttachedImages(store, 'Extract UI kit', [image], {
       createRuntime: async (role) => {
         askedRoles.push(role)
-        if (role === 'vision') return null
+        if (role === 'design') {
+          return {
+            kind: 'direct',
+            model: {} as LanguageModel,
+            role: {
+              requestedRole: 'design',
+              profile: {
+                name: 'TextOnly',
+                modelID: 'text-only',
+                customModelID: '',
+                capabilities: ['tools'],
+                maxOutputTokens: 8000,
+                thinkingLevel: ''
+              },
+              connection: { providerID: 'openrouter' }
+            }
+          } as never
+        }
         return {
           kind: 'direct',
           model: {} as LanguageModel,
           role: {
-            requestedRole: 'design',
+            requestedRole: 'vision',
             profile: {
-              modelID: 'anthropic/claude-sonnet-4.6',
+              name: 'DedicatedVision',
+              modelID: 'vision-model',
               customModelID: '',
-              capabilities: ['tools', 'vision'],
+              capabilities: ['vision'],
               maxOutputTokens: 8000,
               thinkingLevel: ''
             },
@@ -191,11 +248,11 @@ describe('image attachment analysis', () => {
           }
         } as never
       },
-      inspect: async () => ({ text: 'Detected dark SaaS sidebar and table.' }) as never
+      inspect: async () => ({ text: 'Vision fallback succeeded.' }) as never
     })
 
-    expect(askedRoles).toEqual(['vision', 'design'])
-    expect(findings).toBe('Detected dark SaaS sidebar and table.')
+    expect(askedRoles).toEqual(['design', 'vision'])
+    expect(findings).toBe('Vision fallback succeeded.')
   })
 
   test('passes textual findings rather than image data to Design', () => {

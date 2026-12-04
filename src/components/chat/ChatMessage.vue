@@ -6,20 +6,29 @@ import { computed, ref } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { vTestId } from '@open-pencil/vue/testing'
 
+import { imageAnalysisForMessage } from '@/app/ai/attachment/image/findings'
 import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
 import { replyCompactions } from '@/app/ai/chat/compaction/marker'
 import { undoOf, usageOf, wasStopped } from '@/app/ai/chat/metadata'
 import {
+  chatProcessCollapse,
   reasoningDisplay as preferredReasoningDisplay,
   tokenUsageDisplay
 } from '@/app/ai/chat/preferences'
 import { visibleUserMessageText } from '@/app/ai/chat/presentation'
+import {
+  isProcessGroup,
+  resolveEffectiveReasoningDisplay,
+  shouldFoldWholeTurn,
+  summarizeProcessGroups
+} from '@/app/ai/chat/process-trace'
 import { SUBAGENT_PART } from '@/app/ai/chat/subagents'
 import { groupMessageParts, type MessagePartGroup } from '@/app/ai/chat/tool-calls/display'
 import { useCollabIdentity } from '@/app/collab/identity'
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
 import ChatAttachmentList from '@/components/chat/attachment/ChatAttachmentList.vue'
+import ChatImageAnalysisCard from '@/components/chat/attachment/ChatImageAnalysisCard.vue'
 import ChatMarkdown from '@/components/chat/ChatMarkdown.vue'
 import ChatReasoning from '@/components/chat/ChatReasoning.vue'
 import ChatReferenceText from '@/components/chat/reference/ChatReferenceText.vue'
@@ -27,6 +36,7 @@ import ChatSubagentCard from '@/components/chat/subagent/ChatSubagentCard.vue'
 import ChatToolCallGroup from '@/components/chat/tool/ChatToolCallGroup.vue'
 import ChatCompactionDivider from '@/components/chat/turn/ChatCompactionDivider.vue'
 import ChatMessageEditor from '@/components/chat/turn/ChatMessageEditor.vue'
+import ChatProcessSummary from '@/components/chat/turn/ChatProcessSummary.vue'
 import ChatTurnActions from '@/components/chat/turn/ChatTurnActions.vue'
 import PersonAvatar from '@/components/presence/PersonAvatar.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -64,6 +74,15 @@ const identity = useCollabIdentity()
 const markdownMode = computed(() => (streaming ? 'streaming' : 'static'))
 const storedAttachments = attachmentsForMessage(message.id)
 const attachments = computed(() => presentation?.attachments ?? storedAttachments.value)
+const imageAnalysis = imageAnalysisForMessage(message.id)
+const verboseDetails = computed(() => chatProcessCollapse.value === 'verbose')
+const effectiveReasoningDisplay = computed(() =>
+  resolveEffectiveReasoningDisplay(
+    preferredReasoningDisplay.value,
+    chatProcessCollapse.value,
+    reasoningDisplay
+  )
+)
 const assistantText = computed(() =>
   message.parts
     .filter(isTextUIPart)
@@ -162,6 +181,17 @@ function groupKey(group: MessagePartGroup): string {
   if (group.kind === 'tools') return `tools-${group.parts[0]?.index}`
   return `${group.kind}-${group.index}`
 }
+
+const processSummary = computed(() => summarizeProcessGroups(groups.value))
+const foldWholeTurn = computed(() =>
+  shouldFoldWholeTurn(chatProcessCollapse.value, streaming, processSummary.value)
+)
+const foldedProcessGroups = computed(() =>
+  foldWholeTurn.value ? groups.value.filter(isProcessGroup) : []
+)
+const visibleGroups = computed(() =>
+  foldWholeTurn.value ? groups.value.filter((group) => !isProcessGroup(group)) : groups.value
+)
 </script>
 
 <template>
@@ -182,7 +212,30 @@ function groupKey(group: MessagePartGroup): string {
           data-slot="chat-reply-content"
           :data-reverted="reverted"
         >
-          <template v-for="group in groups" :key="groupKey(group)">
+          <ChatProcessSummary v-if="foldWholeTurn" :summary="processSummary">
+            <template v-for="group in foldedProcessGroups" :key="groupKey(group)">
+              <ChatToolCallGroup
+                v-if="group.kind === 'tools'"
+                :parts="group.parts.map(({ part }) => part)"
+                :undone="undoneCalls"
+              />
+              <ChatReasoning
+                v-else-if="group.kind === 'part' && isReasoningUIPart(group.part) && group.part.text"
+                :text="group.part.text"
+                :display="effectiveReasoningDisplay"
+                :streaming="false"
+                :thinking-label="ai.thinking"
+                :reasoning-label="ai.reasoning"
+                :elapsed-label="(seconds) => ai.thinkingElapsed({ seconds })"
+                :duration-label="(seconds) => ai.thoughtFor({ seconds })"
+              />
+              <ChatSubagentCard
+                v-else-if="group.kind === 'part' && group.part.type === SUBAGENT_PART"
+                :part="group.part"
+              />
+            </template>
+          </ChatProcessSummary>
+          <template v-for="group in visibleGroups" :key="groupKey(group)">
             <template v-if="group.kind === 'compaction'">
               <!-- Only the latest compaction's request is the one the reply's usage ends on. -->
               <ChatCompactionDivider
@@ -199,13 +252,14 @@ function groupKey(group: MessagePartGroup): string {
               v-else-if="group.kind === 'tools'"
               :parts="group.parts.map(({ part }) => part)"
               :undone="undoneCalls"
+              :default-expanded="verboseDetails"
             />
 
             <!-- Reasoning -->
             <ChatReasoning
               v-else-if="isReasoningUIPart(group.part) && group.part.text"
               :text="group.part.text"
-              :display="reasoningDisplay ?? preferredReasoningDisplay"
+              :display="effectiveReasoningDisplay"
               :streaming="streaming && group.part.state === 'streaming'"
               :thinking-label="ai.thinking"
               :reasoning-label="ai.reasoning"
@@ -301,6 +355,11 @@ function groupKey(group: MessagePartGroup): string {
             class="mt-0.5 shrink-0"
           />
         </div>
+        <ChatImageAnalysisCard
+          v-if="imageAnalysis"
+          :record="imageAnalysis"
+          :default-open="verboseDetails"
+        />
         <div v-if="canRetry && !editing" class="flex justify-end pe-8">
           <AppButton
             size="xs"

@@ -16,7 +16,15 @@ import { chatToolGroupTheme } from './ui'
 const INLINE_CALLS = 3
 
 /** `undone`: the calls whose edit the user undid. */
-const { parts, undone } = defineProps<{ parts: ToolCallPart[]; undone?: ReadonlySet<string> }>()
+const {
+  parts,
+  undone,
+  defaultExpanded = false
+} = defineProps<{
+  parts: ToolCallPart[]
+  undone?: ReadonlySet<string>
+  defaultExpanded?: boolean
+}>()
 const ai = useMessages('ai')
 const ui = chatToolGroupTheme()
 
@@ -35,7 +43,7 @@ const label = computed(() => {
 
 <template>
   <div
-    v-if="parts.length <= INLINE_CALLS"
+    v-if="defaultExpanded || parts.length <= INLINE_CALLS"
     :class="
       parts.length > 1
         ? 'ms-2 space-y-0.5 border-s border-(--chat-timeline-rail) ps-2.5'
@@ -47,6 +55,7 @@ const label = computed(() => {
       :key="part.toolCallId"
       :part="part"
       :undone="undone?.has(part.toolCallId)"
+      :default-open="defaultExpanded"
     />
   </div>
   <div v-else class="space-y-1">

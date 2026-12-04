@@ -5,6 +5,7 @@ import {
   appPreferences,
   type ChangePreviewSize,
   type ChatAnimationStyle,
+  type ChatProcessCollapseLevel,
   type ReasoningDisplay,
   type TokenUsageDisplay
 } from '@/app/settings/preferences/store'
@@ -65,6 +66,16 @@ export const chatAnimationStyle = computed({
     appPreferences.value = {
       ...appPreferences.value,
       chat: { ...appPreferences.value.chat, animationStyle }
+    }
+  }
+})
+
+export const chatProcessCollapse = computed({
+  get: () => appPreferences.value.chat.processCollapse,
+  set: (processCollapse: ChatProcessCollapseLevel) => {
+    appPreferences.value = {
+      ...appPreferences.value,
+      chat: { ...appPreferences.value.chat, processCollapse }
     }
   }
 })
