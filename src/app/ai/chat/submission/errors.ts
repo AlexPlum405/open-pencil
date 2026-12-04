@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 
-import { errorMessage, isAbortError } from '@open-pencil/std/errors'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { AgentSetupError, type AgentSetupProblem } from '@/app/ai/agents/setup/readiness'
 import { VisionModelUnavailableError } from '@/app/ai/attachment/image/analyze'
@@ -22,15 +22,13 @@ export interface SubmissionErrorOptions {
   openSetup: () => void
 }
 
-export function isUserAbort(error: unknown): boolean {
-  return (
-    isAbortError(error) && !(error instanceof Error && error.message.toLowerCase().includes('timed out'))
-  )
-}
-
 /** Explains why a message could not be sent, with the fix when there is one. */
-export function reportSubmissionError(options: SubmissionErrorOptions, error: unknown): void {
-  if (isUserAbort(error)) return
+export function reportSubmissionError(
+  options: SubmissionErrorOptions,
+  error: unknown,
+  context?: { cancelled?: boolean }
+): void {
+  if (context?.cancelled) return
   console.error('Chat error:', error)
   if (error instanceof AgentSetupError) {
     options.reportError(options.messages.value.agentSetup[error.problem], {

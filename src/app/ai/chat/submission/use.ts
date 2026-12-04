@@ -2,15 +2,9 @@ import { computed, markRaw, ref, shallowReadonly, shallowRef, type Ref } from 'v
 
 import { designMessageWithImageFindings } from '@/app/ai/attachment/image/analyze'
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
-import {
-  imageDraftPresentations,
-  preparedImagePresentations
-} from '@/app/ai/attachment/image/presentation'
+import { imageDraftPresentations, preparedImagePresentations } from '@/app/ai/attachment/image/presentation'
 import { snapshotNodes } from '@/app/ai/attachment/node/snapshot'
-import {
-  deleteMessageAttachments,
-  setMessageAttachments
-} from '@/app/ai/attachment/presentation/store'
+import { deleteMessageAttachments, setMessageAttachments } from '@/app/ai/attachment/presentation/store'
 import { appendSkillContext } from '@/app/ai/chat/context'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { appendActiveDesignContext } from '@/app/ai/chat/submission/design-context'
@@ -39,17 +33,16 @@ export function useChatSubmission(options: SubmissionOptions) {
   const sending = shallowRef<ChatSubmission | null>(null)
   let operationVersion = 0
   let prepareAbort: AbortController | null = null
+  let userCancelledPrepare = false
 
   const undone = useUndoRecords(options)
   const { withTurn } = undone
 
-  /** Redoes a reply's undone edits; Redo noticing them removes the marks. */
   async function restore(messageId: string): Promise<void> {
     if (!readyChat() || !restoreTurn(messageId)) return
     await options.flush?.().catch(() => undefined)
   }
 
-  /** Undoes a reply's edits; the history change marks them, for the chat and the next request. */
   async function revert(messageId: string): Promise<void> {
     if (!readyChat() || !revertTurn(messageId)) return
     await options.flush?.().catch(() => undefined)
@@ -88,6 +81,7 @@ export function useChatSubmission(options: SubmissionOptions) {
 
     const abortController = new AbortController()
     prepareAbort = abortController
+    userCancelledPrepare = false
     let preparedImages: Awaited<ReturnType<typeof prepareSubmittedImages>>['prepared']
     let findings: string
     try {
@@ -173,9 +167,10 @@ export function useChatSubmission(options: SubmissionOptions) {
       if (request) undone.reported(currentChat, note.reports, request.id)
       return true
     } catch (error) {
-      reportSubmissionError(options, error)
+      reportSubmissionError(options, error, { cancelled: userCancelledPrepare })
       return sent
     } finally {
+      userCancelledPrepare = false
       await options.flush?.().catch(() => undefined)
       if (version === operationVersion) {
         isPreparingAttachments.value = false
@@ -190,7 +185,6 @@ export function useChatSubmission(options: SubmissionOptions) {
     return currentChat.status === 'ready' || currentChat.status === 'error' ? currentChat : null
   }
 
-  /** Asks again for the last reply, undoing its edits when it can, or for an unanswered request. */
   async function regenerate(): Promise<void> {
     const currentChat = await chatToResend(options, readyChat())
     const last = currentChat?.messages.at(-1)
@@ -229,16 +223,21 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
-  function cancel(): void {
-    operationVersion += 1
+  function abortPrepare(): void {
+    userCancelledPrepare = prepareAbort !== null
     prepareAbort?.abort()
     prepareAbort = null
+  }
+
+  function cancel(): void {
+    operationVersion += 1
+    abortPrepare()
     isPreparingAttachments.value = false
     sending.value = null
   }
 
   function stop() {
-    prepareAbort?.abort()
+    abortPrepare()
     return options.chat.value?.stop()
   }
 

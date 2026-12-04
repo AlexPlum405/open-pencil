@@ -1,5 +1,3 @@
-import { generateText } from 'ai'
-
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
 
 import { IMAGE_ATTACHMENT_MAX_EDGE } from '@/app/ai/attachment/image/prepare'
@@ -13,7 +11,9 @@ import type { EditorStore } from '@/app/editor/active-store'
 const MAX_IMAGE_ANALYSIS_TOKENS = 1200
 const IMAGE_ANALYSIS_TIMEOUT_MS = 90_000
 
-export type ImageAnalysisDependencies = VisionModelDependencies
+export type ImageAnalysisDependencies = Omit<VisionModelDependencies, 'inspect'> & {
+  inspect?: VisionModelDependencies['inspect']
+}
 
 export class VisionModelUnavailableError extends Error {
   constructor() {
@@ -52,8 +52,7 @@ export async function analyzeAttachedImages(
   instruction: string,
   images: PreparedImageAttachment[],
   dependencies: ImageAnalysisDependencies = {
-    createRuntime: createAIModelRuntime,
-    inspect: generateText
+    createRuntime: createAIModelRuntime
   },
   signal?: AbortSignal
 ): Promise<string> {
@@ -83,6 +82,7 @@ export async function analyzeAttachedImages(
   }
 
   const controller = new AbortController()
+  const timeoutState = { expired: false }
   const onParentAbort = () => controller.abort(signal?.reason)
   if (signal?.aborted) {
     controller.abort(signal.reason)
@@ -90,11 +90,12 @@ export async function analyzeAttachedImages(
     signal?.addEventListener('abort', onParentAbort, { once: true })
   }
   const timer = setTimeout(() => {
+    timeoutState.expired = true
     controller.abort(new Error('Vision image analysis timed out after 90s.'))
   }, IMAGE_ANALYSIS_TIMEOUT_MS)
 
   try {
-    return await askModel(
+    const findings = await askModel(
       runtime,
       {
         text: instructions,
@@ -104,6 +105,15 @@ export async function analyzeAttachedImages(
       },
       { generate: dependencies.inspect, askAgent: dependencies.askAgent }
     )
+    if (!findings.trim()) {
+      throw new Error('Vision model returned an empty response.')
+    }
+    return findings
+  } catch (error) {
+    if (timeoutState.expired && !signal?.aborted) {
+      throw new Error('Vision image analysis timed out after 90s.')
+    }
+    throw error
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onParentAbort)

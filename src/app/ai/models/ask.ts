@@ -1,5 +1,5 @@
 import { valibotSchema } from '@ai-sdk/valibot'
-import { generateText, Output } from 'ai'
+import { generateText, Output, streamText } from 'ai'
 import type * as v from 'valibot'
 
 import type { askAgent } from '@/app/ai/agents/acp/oneoff'
@@ -90,7 +90,7 @@ export async function askModel<T>(
 export async function askModel<T>(
   runtime: AIModelRuntime,
   question: ModelQuestion & { answer?: ModelAnswer<T> },
-  { generate = generateText, askAgent: ask }: ModelAskDependencies = {}
+  { generate, askAgent: ask }: ModelAskDependencies = {}
 ): Promise<string | T> {
   const { text, images = [], signal, answer } = question
   if (runtime.kind === 'acp') {
@@ -114,8 +114,14 @@ export async function askModel<T>(
       }
     ]
   }
-  if (!answer) return (await generate(request)).text
-  const { output } = await generate({
+  if (!answer) {
+    if (generate) return (await generate(request)).text
+    // Stream text responses so reasoning-heavy or proxied models do not stall on non-streaming gateway timeouts.
+    const streamed = streamText(request)
+    return streamed.text
+  }
+  const runGenerate = generate ?? generateText
+  const { output } = await runGenerate({
     ...request,
     output: Output.object({ schema: valibotSchema(answer.schema), name: answer.name })
   })
