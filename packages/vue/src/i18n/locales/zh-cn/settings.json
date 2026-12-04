@@ -128,5 +128,8 @@
   "networkProxyTestDescription": "检查在线字体源与远端接口是否可通过当前代理访问。",
   "networkProxyTestAction": "测试连接",
   "networkProxyTestSuccess": "连接正常，耗时 {ms} 毫秒。",
-  "networkProxyTestFailed": "连接失败：{error}"
+  "networkProxyTestFailed": "连接失败：{error}",
+  "quickFileActions": "快捷文件菜单",
+  "quickFileActionsDescription": "直接从设置面板保存、另存为、打开或导出当前文档。",
+  "quickFileActionsNoDocument": "请先打开一个文档，再使用保存与导出功能。"
 }

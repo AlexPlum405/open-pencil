@@ -141,5 +141,9 @@ export const settingsMessageDefaults = {
   networkProxyTestDescription: 'Verify that online fonts and remote endpoints are reachable.',
   networkProxyTestAction: 'Test connection',
   networkProxyTestSuccess: params('Connected in {ms} ms.'),
-  networkProxyTestFailed: params('Connection failed: {error}')
+  networkProxyTestFailed: params('Connection failed: {error}'),
+  quickFileActions: 'Quick file menu',
+  quickFileActionsDescription:
+    'Save, save as, open, or export the current document directly from Settings.',
+  quickFileActionsNoDocument: 'Open a document to use save and export actions.'
 } as const

@@ -67,10 +67,22 @@ export function createSaveActions({
     return { stream: await buildFigStream(), version }
   }
 
+  /** Lets a freshly opened progress toast paint before synchronous `.fig` encoding runs. */
+  function yieldForPaint(): Promise<void> {
+    if (typeof requestAnimationFrame !== 'function') return Promise.resolve()
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => setTimeout(resolve, 0))
+    })
+  }
+
   /** Runs a save the person waits for, showing its progress once it takes a while. */
-  async function withProgress<T>(save: (progress: SaveProgress) => Promise<T>): Promise<T> {
-    const progress = startSaveProgress()
+  async function withProgress<T>(
+    save: (progress: SaveProgress) => Promise<T>,
+    options: { immediate?: boolean } = {}
+  ): Promise<T> {
+    const progress = startSaveProgress(options)
     try {
+      if (options.immediate) await yieldForPaint()
       return await save(progress)
     } finally {
       progress.end()
@@ -103,17 +115,20 @@ export function createSaveActions({
 
   async function saveFigFileAs() {
     if (IS_TAURI) {
-      const path = await chooseTauriFigSavePath(state.documentKind)
+      const path = await chooseTauriFigSavePath(state.documentKind, state.documentName)
       if (!path) return false
       setStorageBinding(null)
       setDocumentKeeper(null)
       setFilePath(path)
       setFileHandle(null)
       state.documentName = documentNameFromFigPath(path)
-      const wrote = await withProgress(async (progress) => {
-        const { stream, version } = await buildVersionedFigStream()
-        return writeFile(progress.track(stream), version)
-      })
+      const wrote = await withProgress(
+        async (progress) => {
+          const { stream, version } = await buildVersionedFigStream()
+          return writeFile(progress.track(stream), version)
+        },
+        { immediate: true }
+      )
       if (wrote) {
         setSourceIdentity({ handle: null, path })
         // A file saved to disk is listed on Home like one opened from there.
@@ -124,7 +139,7 @@ export function createSaveActions({
     }
 
     // The picker helper returns null when the browser has no File System Access API.
-    const handle = await chooseBrowserFigSaveHandle(state.documentKind)
+    const handle = await chooseBrowserFigSaveHandle(state.documentKind, state.documentName)
     if (handle) {
       setStorageBinding(null)
       setDocumentKeeper(null)
@@ -132,10 +147,13 @@ export function createSaveActions({
       setFilePath(null)
       state.documentName = documentNameFromFigPath(handle.name)
       try {
-        const wrote = await withProgress(async (progress) => {
-          const { stream, version } = await buildVersionedFigStream()
-          return writeFile(progress.track(stream), version)
-        })
+        const wrote = await withProgress(
+          async (progress) => {
+            const { stream, version } = await buildVersionedFigStream()
+            return writeFile(progress.track(stream), version)
+          },
+          { immediate: true }
+        )
         if (wrote) setSourceIdentity({ handle, path: null })
         startWatchingFile()
         return wrote

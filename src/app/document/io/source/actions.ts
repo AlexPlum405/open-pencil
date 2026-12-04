@@ -102,19 +102,30 @@ export function createDocumentSourceActions({
     return exportFigFileStream(editor.graph, { ...figExportOptions(), withoutComments })
   }
 
+  const RECACHE_COVER_IDLE_TIMEOUT_MS = 1500
+  const RECACHE_COVER_FALLBACK_DELAY_MS = 250
+
   /**
    * A write changes the file's time, which keys its Home preview, so the sharp cover is drawn
    * again for it; without it Home falls back to the small cover inside the file. An edit made
    * while `version` was being written is not in the file, so the cover is left to the next save.
+   * Deferred to idle time so saving does not immediately pay for a second full-page Skia render.
    */
   function recacheRecentCover(version: number) {
     const path = getFilePath()
-    const renderer = getRenderer()
-    if (!path || !renderer || !isFigArchiveName(path)) return
-    if (changes.revision() !== version) return
-    void cacheRecentFileCover(path, editor.graph, renderer).catch((error: unknown) => {
-      console.warn('[Recent files] Could not cache the preview after saving', error)
-    })
+    if (!path || !isFigArchiveName(path)) return
+    const run = () => {
+      const renderer = getRenderer()
+      if (!renderer || getFilePath() !== path || changes.revision() !== version) return
+      void cacheRecentFileCover(path, editor.graph, renderer).catch((error: unknown) => {
+        console.warn('[Recent files] Could not cache the preview after saving', error)
+      })
+    }
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(run, { timeout: RECACHE_COVER_IDLE_TIMEOUT_MS })
+    } else {
+      setTimeout(run, RECACHE_COVER_FALLBACK_DELAY_MS)
+    }
   }
 
   function buildRecoveryFigFile() {

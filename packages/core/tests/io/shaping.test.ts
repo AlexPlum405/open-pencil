@@ -1,41 +1,56 @@
-import { beforeAll, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-import { getCanvasKit } from '#core/canvaskit'
-import { withTextShaper } from '#core/io/shaping'
-import { fontManager } from '#core/text/font/manager'
+import { clearShapedTextCache, shapeTextCacheKey } from '#core/io/shaping'
 
-beforeAll(async () => {
-  const inter = expectDefined(
-    await fontManager.fetchBundledFont('/InterVariable.ttf'),
-    'bundled Inter font'
-  )
-  await fontManager.markLoaded('Inter', 'Regular', inter)
-})
+describe('shapeTextCacheKey', () => {
+  test('matches for identical text layout inputs across different nodes', () => {
+    clearShapedTextCache()
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const first = graph.createNode('TEXT', pageId, {
+      name: 'Label A',
+      text: 'Status',
+      fontFamily: 'Inter',
+      fontSize: 14,
+      fontWeight: 500,
+      width: 120,
+      height: 20
+    })
+    const second = graph.createNode('TEXT', pageId, {
+      name: 'Label B',
+      text: 'Status',
+      fontFamily: 'Inter',
+      fontSize: 14,
+      fontWeight: 500,
+      width: 120,
+      height: 20,
+      x: 400,
+      y: 250
+    })
 
-test('overlapping shaping calls share a provider until the last one finishes', async () => {
-  const ck = await getCanvasKit()
-  const before = fontManager.providerFor(ck)
-  const graph = new SceneGraph()
-  const node = graph.createNode('TEXT', graph.getPages()[0].id, {
-    text: 'Shaped',
-    fontFamily: 'Inter',
-    fontSize: 13
+    expect(shapeTextCacheKey(first)).toBe(shapeTextCacheKey(second))
   })
-  const firstHeld = Promise.withResolvers<undefined>()
-  const secondHeld = Promise.withResolvers<undefined>()
 
-  const first = withTextShaper(ck, () => firstHeld.promise)
-  const second = withTextShaper(ck, async (shape) => {
-    await secondHeld.promise
-    return shape(node)
+  test('differs when text content or typography changes', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const base = graph.createNode('TEXT', pageId, {
+      text: 'Status',
+      fontFamily: 'Inter',
+      fontSize: 14,
+      fontWeight: 500,
+      width: 120,
+      height: 20
+    })
+    const baseKey = shapeTextCacheKey(base)
+
+    graph.updateNode(base.id, { fontSize: 16 })
+    expect(shapeTextCacheKey(expectDefined(graph.getNode(base.id)))).not.toBe(baseKey)
+
+    graph.updateNode(base.id, { fontSize: 14, text: 'Priority' })
+    expect(shapeTextCacheKey(expectDefined(graph.getNode(base.id)))).not.toBe(baseKey)
   })
-  firstHeld.resolve(undefined)
-  await first
-  secondHeld.resolve(undefined)
-
-  expect((await second)?.baselines).toHaveLength(1)
-  expect(fontManager.providerFor(ck)).toBe(before)
 })

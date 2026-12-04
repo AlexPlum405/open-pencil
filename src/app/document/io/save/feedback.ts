@@ -6,7 +6,7 @@ import { toast, type ToastHandle } from '@/app/shell/ui'
 import { formatBytes } from '@/components/ui/feedback/progress'
 
 /** How long a save runs before its progress shows, so quick saves never flash a toast. */
-const SAVE_PROGRESS_DELAY_MS = 1000
+const SAVE_PROGRESS_DELAY_MS = 350
 
 /** What a failure belongs to, so a retry reaches the same document and a newer save can clear it. */
 export interface SaveFeedbackOptions {
@@ -138,15 +138,22 @@ export interface SaveProgress {
   end(): void
 }
 
-export function startSaveProgress(): SaveProgress {
+export interface StartSaveProgressOptions {
+  /** Show the saving indicator right away instead of waiting for the delay. */
+  immediate?: boolean
+}
+
+export function startSaveProgress(options: StartSaveProgressOptions = {}): SaveProgress {
   let written = 0
   let shown: ToastHandle | null = null
-  const label = () => formatBytes(written)
-  const timer = setTimeout(() => {
+  const label = () => (written > 0 ? formatBytes(written) : undefined)
+  const open = () => {
     shown = toast.startProgress(notificationMessages.get().savingDocument, {
       progressLabel: label()
     })
-  }, SAVE_PROGRESS_DELAY_MS)
+  }
+  const timer = options.immediate ? null : setTimeout(open, SAVE_PROGRESS_DELAY_MS)
+  if (options.immediate) open()
   return {
     track: (stream) =>
       stream.pipeThrough(
@@ -159,7 +166,7 @@ export function startSaveProgress(): SaveProgress {
         })
       ),
     end() {
-      clearTimeout(timer)
+      if (timer !== null) clearTimeout(timer)
       shown?.dismiss()
     }
   }

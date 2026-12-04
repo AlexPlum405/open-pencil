@@ -14,17 +14,22 @@ const FILE_TYPE_NAMES: Readonly<Record<DocumentKind, string>> = {
   slides: 'Figma Slides deck'
 }
 
-export async function chooseTauriFigSavePath(kind: DocumentKind) {
+function suggestedFileName(kind: DocumentKind, documentName?: string): string {
+  const trimmed = documentName?.trim()
+  return documentFileName(trimmed || 'Untitled', kind)
+}
+
+export async function chooseTauriFigSavePath(kind: DocumentKind, documentName?: string) {
   return save({
-    defaultPath: documentFileName('Untitled', kind),
+    defaultPath: suggestedFileName(kind, documentName),
     filters: [{ name: FILE_TYPE_NAMES[kind], extensions: [DOCUMENT_EXTENSIONS[kind]] }]
   })
 }
 
-export async function chooseBrowserFigSaveHandle(kind: DocumentKind) {
+export async function chooseBrowserFigSaveHandle(kind: DocumentKind, documentName?: string) {
   try {
     return await pickBrowserSaveFile({
-      suggestedName: documentFileName('Untitled', kind),
+      suggestedName: suggestedFileName(kind, documentName),
       types: [
         {
           description: FILE_TYPE_NAMES[kind],
