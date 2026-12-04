@@ -17,7 +17,16 @@ import { renderForModel, type ModelRender } from '@/app/ai/tools/vision/render'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import type { EditorStore } from '@/app/editor/active-store'
 
+import {
+  formatLintEvidenceForPrompt,
+  normalizeReviewChecklist,
+  parseChecklistFromText,
+  prefillLintEvidence,
+  type LintEvidenceHint,
+  type ReviewChecklistItem
+} from './checklist'
 import type { DesignReview } from './message'
+import { reviewChecklistItemSchema } from './schema'
 
 /** The most layers the Review model may ask to see closer, and how large each close-up is. */
 const MAX_ZOOMED_LAYERS = 3
@@ -41,6 +50,9 @@ export interface ReviewRequest {
   references?: readonly ModelImage[]
   /** The interface's language, which the review is written in when the request names none. */
   language?: string
+  /** Optional auto-fix verification round metadata (1-based). */
+  round?: number
+  previousPassedCount?: number
   signal?: AbortSignal
 }
 
@@ -74,10 +86,14 @@ export class ReviewEmptyError extends Error {
 }
 
 /**
- * What the Review model answers: its findings, and the layers it wants to see closer before it
- * settles them. An agent answers over ACP in text alone, which is its findings.
+ * What the Review model answers: its findings, the layers it wants to see closer before it
+ * settles them, and the 12-dimension boolean visual consistency checklist.
  */
-const REVIEW_ANSWER: ModelAnswer<{ findings: string; zoomInto: string[] }> = {
+const REVIEW_ANSWER: ModelAnswer<{
+  findings: string
+  zoomInto: string[]
+  checklist?: ReviewChecklistItem[]
+}> = {
   schema: v.object({
     findings: v.pipe(
       v.string(),
@@ -88,10 +104,23 @@ const REVIEW_ANSWER: ModelAnswer<{ findings: string; zoomInto: string[] }> = {
       v.description(
         `IDs of up to ${MAX_ZOOMED_LAYERS} layers to see closer, when the image is too small to judge their details; empty when it is enough`
       )
+    ),
+    checklist: v.optional(
+      v.pipe(
+        v.array(reviewChecklistItemSchema),
+        v.description(
+          '12 atomic boolean visual consistency checks covering alignment, spacing_rhythm, hierarchy, contrast_accessibility, clipping_overflow, typography_scale, color_harmony, icon_consistency, touch_targets, component_consistency, content_realism, and reference_or_brand_fidelity'
+        )
+      )
     )
   }),
   name: 'design_review',
-  fromText: (text) => ({ findings: text, zoomInto: [] })
+  fromText: (text) => {
+    const parsed = parseChecklistFromText(text)
+    return parsed
+      ? { findings: text, zoomInto: [], checklist: parsed }
+      : { findings: text, zoomInto: [] }
+  }
 }
 
 const DEFAULT_DEPENDENCIES: ReviewDependencies = {
@@ -117,18 +146,26 @@ function toolNamed(name: string) {
 }
 
 /** The layers' structure and lint findings, as the Design agent's own tools report them. */
-async function layerContext(store: EditorStore, nodeIds: string[], pageId: string) {
+async function layerContext(
+  store: EditorStore,
+  nodeIds: string[],
+  pageId: string
+): Promise<{ text: string; lintEvidence: LintEvidenceHint[] }> {
   const figma = makeFigmaFromStore(store, pageId)
   const structure = await toolNamed('describe').execute(figma, { ids: nodeIds })
   const lint = await toolNamed('lint').execute(figma, { ids: nodeIds, limit: MAX_LINT_FINDINGS })
-  const text = dedent`
-    Structure:
-    ${JSON.stringify(structure)}
-
-    Lint findings:
-    ${JSON.stringify(lint)}
-  `
-  return text.length > MAX_CONTEXT_LENGTH ? `${text.slice(0, MAX_CONTEXT_LENGTH)}…` : text
+  const lintEvidence = prefillLintEvidence(lint)
+  const precheckBlock = formatLintEvidenceForPrompt(lintEvidence)
+  const sections = [
+    `Structure:\n${JSON.stringify(structure)}`,
+    `Lint findings:\n${JSON.stringify(lint)}`,
+    ...(precheckBlock ? [precheckBlock] : [])
+  ]
+  const text = sections.join('\n\n')
+  return {
+    text: text.length > MAX_CONTEXT_LENGTH ? `${text.slice(0, MAX_CONTEXT_LENGTH)}…` : text,
+    lintEvidence
+  }
 }
 
 function png(render: ModelRender): ModelImage {
@@ -204,7 +241,7 @@ export async function reviewDesign(
   const render = sees ? await renderForModel(store, nodeIds, pageId) : null
   if (sees && !render) throw new ReviewEmptyError()
 
-  const context = await layerContext(store, nodeIds, pageId)
+  const { text: context, lintEvidence } = await layerContext(store, nodeIds, pageId)
   const shown = render ? [png(render), ...references] : []
   const firstQuestion = await question(context, request, sees)
   const first = await ask(runtime, {
@@ -213,8 +250,26 @@ export async function reviewDesign(
     signal: request.signal,
     answer: REVIEW_ANSWER
   })
+  const buildResult = (answer: {
+    findings: string
+    checklist?: ReviewChecklistItem[]
+  }): DesignReview => {
+    const result: DesignReview = {
+      findings: answer.findings,
+      nodeIds,
+      focus: request.focus
+    }
+    if (answer.checklist && answer.checklist.length > 0) {
+      result.checklist = normalizeReviewChecklist(answer.checklist, {
+        lintEvidence,
+        round: request.round,
+        previousPassedCount: request.previousPassedCount
+      })
+    }
+    return result
+  }
   const zoomed = sees ? await closeUps(store, first.zoomInto, pageId) : []
-  if (zoomed.length === 0) return { findings: first.findings, nodeIds, focus: request.focus }
+  if (zoomed.length === 0) return buildResult(first)
 
   // A new request: it sees the design and references again, with the close-ups after them.
   const second = await ask(runtime, {
@@ -230,7 +285,7 @@ export async function reviewDesign(
     signal: request.signal,
     answer: REVIEW_ANSWER
   })
-  return { findings: second.findings, nodeIds, focus: request.focus }
+  return buildResult(second)
 }
 
 /** Marks a snapshot cut to fit, so the model knows it does not see all of it. */

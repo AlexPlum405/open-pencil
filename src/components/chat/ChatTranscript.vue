@@ -10,6 +10,7 @@ import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/ty
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { usageOf } from '@/app/ai/chat/metadata'
 import type { QueuedMessage } from '@/app/ai/chat/queue'
+import type { ReviewDimension } from '@/app/ai/review/checklist'
 import { reviewOf } from '@/app/ai/review/message'
 import { useCollabIdentity } from '@/app/collab/identity'
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
@@ -81,6 +82,7 @@ const emit = defineEmits<{
   edit: [messageId: string, text: string]
   removeQueued: [id: string]
   fixReview: [messageId: string]
+  autoFixReview: [messageId: string, dimensions?: ReviewDimension[]]
   prompt: [text: string]
 }>()
 const ai = useMessages('ai')
@@ -220,6 +222,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
             :review="review"
             :can-fix="reviewsActionable"
             @fix="emit('fixReview', msg.id)"
+            @auto-fix="(dimensions) => emit('autoFixReview', msg.id, dimensions)"
           />
           <ChatMessage
             v-else

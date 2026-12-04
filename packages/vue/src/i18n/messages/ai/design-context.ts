@@ -49,5 +49,33 @@ export const aiDesignContextDefaults = {
   exploreCountAria: params('Generate {count} variations (click to cycle)'),
   exploreCompareLabel: 'Compare',
   exploreAdoptAndPin: params('Adopt {label} and pin to Design Memory'),
-  exploreAdopted: params('Adopted {label} and pinned it to Design Memory.')
+  exploreAdopted: params('Adopted {label} and pinned it to Design Memory.'),
+  reviewChecklistScore: params('{passed}/{total} passed'),
+  reviewChecklistToggle: 'Toggle 12-dimension checklist',
+  reviewAutoFix: 'Auto-fix & re-check',
+  reviewAutoFixRunning: params('Auto-fixing ({round}/{max})…'),
+  reviewAutoFixRechecking: params('Re-checking ({round}/{max})…'),
+  reviewAutoFixStop: 'Stop auto-fix',
+  reviewAutoFixAllPassed: params('Visual review passed ({final}/{total}).'),
+  reviewAutoFixNoImprovement: params(
+    'Auto-fix stopped after score stayed at {final}/{total} to avoid extra edits.'
+  ),
+  reviewAutoFixMaxRounds: params(
+    'Auto-fix reached the 2-round limit ({initial}/{total} -> {final}/{total}).'
+  ),
+  reviewDimAlignment: 'Alignment',
+  reviewDimSpacingRhythm: 'Spacing',
+  reviewDimHierarchy: 'Hierarchy',
+  reviewDimContrast: 'Contrast',
+  reviewDimClipping: 'Clipping',
+  reviewDimTypography: 'Typography',
+  reviewDimColorHarmony: 'Color',
+  reviewDimIconConsistency: 'Icons',
+  reviewDimTouchTargets: 'Targets',
+  reviewDimComponentConsistency: 'Components',
+  reviewDimContentRealism: 'Content',
+  reviewDimBrandFidelity: 'Fidelity',
+  uikitExtractAction: 'Extract UI Kit',
+  uikitExtractAria: 'Extract tokens, components, and screen instances from attached images',
+  uikitExtractPromptLabel: 'Extract componentized UI Kit from reference image'
 } as const

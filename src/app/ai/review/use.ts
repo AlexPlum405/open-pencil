@@ -25,6 +25,9 @@ interface ReviewOptions {
 export interface ReviewAsk {
   focus?: string
   references?: readonly ImageAttachmentDraft[]
+  nodeIds?: string[]
+  round?: number
+  previousPassedCount?: number
 }
 
 /**
@@ -44,6 +47,8 @@ export function useChatReview(options: ReviewOptions) {
   const reviewing = ref(false)
   /** Why the last review failed; cleared by the next one. */
   const failed = ref<unknown>(null)
+  /** The most recent completed review in this session, used by bounded auto-fix verification. */
+  const lastReview = ref<DesignReview | null>(null)
   let abort: AbortController | null = null
 
   /**
@@ -68,6 +73,7 @@ export function useChatReview(options: ReviewOptions) {
       const result = await write(signal)
       // A conversation switched meanwhile is not the one the review was asked in.
       if (stopped() || moved() || options.chat.value !== target) return false
+      lastReview.value = result
       target.messages = [...target.messages, reviewMessage(result)]
       await options.flush?.().catch(() => undefined)
       return true
@@ -81,7 +87,13 @@ export function useChatReview(options: ReviewOptions) {
   }
 
   /** Reviews the selection or the page as it is now, from `/review`. */
-  function review({ focus, references = [] }: ReviewAsk): Promise<boolean> {
+  function review({
+    focus,
+    references = [],
+    nodeIds,
+    round,
+    previousPassedCount
+  }: ReviewAsk): Promise<boolean> {
     const store = options.store()
     if (!store) return Promise.resolve(false)
     const target = reviewTarget(store)
@@ -92,17 +104,17 @@ export function useChatReview(options: ReviewOptions) {
           return { mediaType, data }
         })
       )
-      return reviewDesign(
-        store,
-        {
-          ...target,
-          focus: focus || undefined,
-          references: images,
-          language: interfaceLanguage(),
-          signal
-        },
-        options.dependencies
-      )
+      const request: Parameters<typeof reviewDesign>[1] = {
+        ...target,
+        focus: focus || undefined,
+        references: images,
+        language: interfaceLanguage(),
+        signal
+      }
+      if (nodeIds && nodeIds.length > 0) request.nodeIds = nodeIds
+      if (round !== undefined) request.round = round
+      if (previousPassedCount !== undefined) request.previousPassedCount = previousPassedCount
+      return reviewDesign(store, request, options.dependencies)
     })
   }
 
@@ -120,5 +132,5 @@ export function useChatReview(options: ReviewOptions) {
     abort?.abort()
   }
 
-  return { reviewing, failed, review, reviewToolChange, stop }
+  return { reviewing, failed, lastReview, review, reviewToolChange, stop }
 }

@@ -11,6 +11,7 @@ import { isAttachableImageFile, revokeImagePreviewURL } from '@/app/ai/attachmen
 import { useChatContext } from '@/app/ai/chat/compaction/limits'
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { useChatCompaction } from '@/app/ai/chat/compaction/use'
+import { appendUIKitDecomposeContext } from '@/app/ai/chat/context'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
 import { chatAnimationStyle } from '@/app/ai/chat/preferences'
 import {
@@ -28,6 +29,8 @@ import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
 import { ModelQuestionUnsupportedError } from '@/app/ai/models/ask'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
+import { useReviewAutoFix } from '@/app/ai/review/autofix'
+import type { ReviewDimension } from '@/app/ai/review/checklist'
 import { reviewOf } from '@/app/ai/review/message'
 import {
   ReviewEmptyError,
@@ -36,6 +39,7 @@ import {
 } from '@/app/ai/review/run'
 import { useChatReview } from '@/app/ai/review/use'
 import { didHitStepLimit } from '@/app/ai/tools'
+import { buildImageToUIKitPrompt, computeUIKitOrigin } from '@/app/ai/uikit/decompose'
 import { cloudBillingURL } from '@/app/cloud/integration'
 import { scrubDiagnosticText } from '@/app/diagnostics/scrub'
 import { getActiveEditorStore, getActiveEditorStoreOrNull } from '@/app/editor/active-store'
@@ -57,6 +61,7 @@ import ChatSubagentHeader from '@/components/chat/subagent/ChatSubagentHeader.vu
 import ChatSubagentThread from '@/components/chat/subagent/ChatSubagentThread.vue'
 import { useSubagentThread } from '@/components/chat/subagent/useSubagentThread'
 import { CHAT_CHANGE_REVIEW } from '@/components/chat/tool/context'
+import { CHAT_REVIEW_AUTOFIX } from '@/components/chat/turn/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { useImageDrop } from '@/components/ui/drop/useImageDrop'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
@@ -212,6 +217,54 @@ function fixReview(messageId: string): void {
   if (!findings) return
   const text = ai.value.reviewFixRequest({ findings })
   void submitMessage({ modelText: text, displayText: text, images: [], nodes: [] })
+}
+
+const autofix = useReviewAutoFix({
+  submitFix: (prompt) =>
+    void submitMessage({ modelText: prompt, displayText: prompt, images: [], nodes: [] }),
+  runRecheck: async ({ nodeIds, round, previousPassedCount }) => {
+    const ok = await review.review({ nodeIds, round, previousPassedCount })
+    return ok ? review.lastReview.value : null
+  },
+  onComplete: ({ reason, initialPassed, finalPassed, total }) => {
+    if (reason === 'all-passed') {
+      toast.info(ai.value.reviewAutoFixAllPassed({ final: finalPassed, total }))
+    } else if (reason === 'no-improvement') {
+      toast.info(ai.value.reviewAutoFixNoImprovement({ final: finalPassed, total }))
+    } else if (reason === 'max-rounds') {
+      toast.info(
+        ai.value.reviewAutoFixMaxRounds({ initial: initialPassed, final: finalPassed, total })
+      )
+    }
+  }
+})
+
+provide(CHAT_REVIEW_AUTOFIX, {
+  phase: autofix.phase,
+  round: autofix.round,
+  maxRounds: autofix.maxRounds,
+  stop: autofix.stop
+})
+
+function autoFixReview(messageId: string, dimensions?: ReviewDimension[]): void {
+  const found = messages.value.find((message) => message.id === messageId)
+  const target = found ? reviewOf(found) : null
+  if (!target) return
+  autofix.start(target, dimensions)
+}
+
+function extractUIKitFromAttachment(submission: ChatSubmission): void {
+  if (submission.images.length === 0) return
+  const store = getActiveEditorStoreOrNull()
+  const origin = store ? computeUIKitOrigin(store.graph, store.state.currentPageId) : { x: 0, y: 0 }
+  const displayText = submission.displayText.trim() || ai.value.uikitExtractPromptLabel
+  const instructions = buildImageToUIKitPrompt({
+    note: submission.displayText.trim() || undefined,
+    originX: origin.x,
+    originY: origin.y
+  })
+  const modelText = appendUIKitDecomposeContext(displayText, instructions)
+  void sendOrQueue({ ...submission, displayText, modelText }, false)
 }
 
 /** What a review that failed tells the person, by why it failed. */
@@ -385,6 +438,12 @@ const failureHasSettingsAction = computed(() =>
   )
 )
 const status = computed(() => chat.value?.status ?? 'ready')
+
+watch(status, (next, prev) => {
+  if ((prev === 'submitted' || prev === 'streaming') && next === 'ready') {
+    void autofix.onDesignTurnFinished()
+  }
+})
 
 /**
  * A message written while the agent works waits for it: Enter steers, which the built-in chat
@@ -619,6 +678,7 @@ function submitStarterPrompt(text: string): void {
           "
           @remove-queued="removeQueuedMessage"
           @fix-review="fixReview"
+          @auto-fix-review="autoFixReview"
           @prompt="submitStarterPrompt"
           :nodes-live="!history.readOnly.value"
           :interactive="
@@ -687,6 +747,7 @@ function submitStarterPrompt(text: string): void {
         :dragging="draggingImages"
         :disabled="inputLocked"
         @submit="sendOrQueue"
+        @extract-u-i-kit="extractUIKitFromAttachment"
         @stop="handleStop"
         @interrupt="handleStop"
         @error="toast.error"

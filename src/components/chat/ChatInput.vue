@@ -43,6 +43,7 @@ const {
 const emit = defineEmits<{
   /** `afterWork`: while the agent works, wait until it has finished (Alt+Enter). */
   submit: [submission: ChatSubmission, afterWork: boolean]
+  extractUIKit: [submission: ChatSubmission]
   stop: []
   interrupt: []
   error: [message: string]
@@ -145,29 +146,44 @@ const selectedProfileName = computed(
     @paste="handlePaste"
   >
     <template v-if="images.length" #attachment>
-      <div class="flex flex-wrap gap-1.5">
-        <div
-          v-for="(image, index) in images"
-          :key="image.previewURL"
-          class="um-chip-pop flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-canvas p-1.5 shadow-xs"
-        >
-          <img
-            :src="image.previewURL"
-            :alt="image.file.name"
-            width="40"
-            height="40"
-            class="size-10 shrink-0 rounded-md border border-border object-cover"
-          />
-          <span class="min-w-0 flex-1 truncate text-3xs text-surface">
-            {{ image.file.name }}
-          </span>
-          <IconButton
-            :label="ai.removeImageAttachment({ name: image.file.name })"
-            size="xs"
-            @click="removeImage(index)"
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap gap-1.5">
+          <div
+            v-for="(image, index) in images"
+            :key="image.previewURL"
+            class="um-chip-pop flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-canvas p-1.5 shadow-xs"
           >
-            <icon-ph-x class="size-3" />
-          </IconButton>
+            <img
+              :src="image.previewURL"
+              :alt="image.file.name"
+              width="40"
+              height="40"
+              class="size-10 shrink-0 rounded-md border border-border object-cover"
+            />
+            <span class="min-w-0 flex-1 truncate text-3xs text-surface">
+              {{ image.file.name }}
+            </span>
+            <IconButton
+              :label="ai.removeImageAttachment({ name: image.file.name })"
+              size="xs"
+              @click="removeImage(index)"
+            >
+              <icon-ph-x class="size-3" />
+            </IconButton>
+          </div>
+        </div>
+        <div class="flex items-center">
+          <button
+            type="button"
+            data-test-id="chat-extract-uikit-btn"
+            :disabled="disabled"
+            :aria-label="ai.uikitExtractAria"
+            class="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-panel-secondary px-2 text-3xs font-medium text-surface transition-colors hover:bg-hover disabled:opacity-45"
+            @click="emit('extractUIKit', takeSubmission(''))"
+          >
+            <icon-ph-stack class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ ai.uikitExtractAction }}</span>
+          </button>
         </div>
       </div>
     </template>

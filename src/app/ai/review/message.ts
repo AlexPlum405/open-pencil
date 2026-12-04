@@ -3,16 +3,20 @@ import * as v from 'valibot'
 
 import { messageMetadata } from '@/app/ai/chat/metadata'
 
+import { reviewChecklistSchema } from './schema'
+
 /**
  * A design review the Review model wrote: its findings as Markdown, with links to the layers
- * they are about, the layers it reviewed, what the person asked it to focus on, and for a review
- * of one AI edit, the tool call that made it.
+ * they are about, the layers it reviewed, what the person asked it to focus on, an optional
+ * 12-dimension boolean visual consistency checklist, and for a review of one AI edit, the tool
+ * call that made it.
  */
 const reviewSchema = v.object({
   findings: v.string(),
   nodeIds: v.array(v.string()),
   focus: v.optional(v.string()),
-  change: v.optional(v.string())
+  change: v.optional(v.string()),
+  checklist: v.optional(reviewChecklistSchema)
 })
 
 export type DesignReview = v.InferOutput<typeof reviewSchema>
