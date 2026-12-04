@@ -3,6 +3,7 @@ import { onScopeDispose, watch } from 'vue'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { saveDocument } from '@/app/cloud/integration'
+import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
 import {
   claimFailureNotice,
   clearSaveFailure,
@@ -38,6 +39,16 @@ function reportAutosaves({ id, store }: Tab): () => void {
     }
   )
   const failed = store.onAutosaveFailed((error) => {
+    const described = describeDiagnosticError(error)
+    recordDocumentFailure({
+      operation: 'autosave',
+      format: 'fig',
+      documentName: store.state.documentName,
+      errorName: described.errorName,
+      errorCode: described.errorCode,
+      errorMessage: errorMessage(error),
+      retryable: true
+    })
     // Shown even when an undo made the document clean meanwhile: a write that failed partway, such
     // as through a symbolic link, may have changed the file, and Retry writes it again.
     showSaveFailure(

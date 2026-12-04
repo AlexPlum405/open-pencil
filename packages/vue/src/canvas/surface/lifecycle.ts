@@ -67,6 +67,69 @@ export function createCanvasSurfaceManager({
     glCanvas: null,
     presentation: null
   }
+  const layer = options?.layer ?? 'full'
+  let contextLost = false
+  let contextCanvas: HTMLCanvasElement | null = null
+  let recoveryTimer: ReturnType<typeof setTimeout> | null = null
+  let lastRenderErrorAt = 0
+
+  function clearRecoveryTimer() {
+    if (recoveryTimer !== null) {
+      clearTimeout(recoveryTimer)
+      recoveryTimer = null
+    }
+  }
+
+  function scheduleContextRecovery(canvas: HTMLCanvasElement, delayMs = 800) {
+    if (recoveryTimer !== null || isDestroyed()) return
+    recoveryTimer = setTimeout(() => {
+      recoveryTimer = null
+      if (isDestroyed() || !contextLost || !canvas.isConnected) return
+      const recovered = createSurface(canvas, { reloadFonts: true })
+      if (recovered) {
+        contextLost = false
+        options?.onRenderEvent?.({ kind: 'context-restored', layer })
+        renderNow()
+      } else {
+        scheduleContextRecovery(canvas, Math.min(delayMs * 2, 5000))
+      }
+    }, delayMs)
+  }
+
+  function handleContextLost(event: Event) {
+    event.preventDefault()
+    if (contextLost) return
+    contextLost = true
+    options?.onRenderEvent?.({ kind: 'context-lost', layer })
+    if (contextCanvas) scheduleContextRecovery(contextCanvas)
+  }
+
+  function handleContextRestored() {
+    clearRecoveryTimer()
+    contextLost = false
+    const canvas = contextCanvas ?? canvasRef.value
+    if (!canvas || isDestroyed()) return
+    if (createSurface(canvas, { reloadFonts: true })) {
+      options?.onRenderEvent?.({ kind: 'context-restored', layer })
+      renderNow()
+    }
+  }
+
+  function detachContextListeners() {
+    clearRecoveryTimer()
+    if (!contextCanvas) return
+    contextCanvas.removeEventListener('webglcontextlost', handleContextLost)
+    contextCanvas.removeEventListener('webglcontextrestored', handleContextRestored)
+    contextCanvas = null
+  }
+
+  function attachContextListeners(canvas: HTMLCanvasElement) {
+    if (contextCanvas === canvas) return
+    detachContextListeners()
+    contextCanvas = canvas
+    canvas.addEventListener('webglcontextlost', handleContextLost, false)
+    canvas.addEventListener('webglcontextrestored', handleContextRestored, false)
+  }
 
   const origin = createCanvasOriginTracker(options?.onViewportMove)
 
@@ -119,6 +182,7 @@ export function createCanvasSurfaceManager({
     canvas: HTMLCanvasElement,
     { reloadFonts = false }: { reloadFonts?: boolean } = {}
   ): boolean {
+    attachContextListeners(canvas)
     const ck = getCanvasKit()
     if (!ck) return false
 
@@ -189,24 +253,59 @@ export function createCanvasSurfaceManager({
     )
   }
 
+  function isContextUnavailable(canvas: HTMLCanvasElement | null): boolean {
+    const glCtx = canvas ? (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) : null
+    if (!contextLost && !glCtx?.isContextLost()) return false
+    if (!contextLost && canvas) {
+      contextLost = true
+      options?.onRenderEvent?.({ kind: 'context-lost', layer })
+      scheduleContextRecovery(canvas)
+    }
+    return true
+  }
+
+  function handleRenderError(canvas: HTMLCanvasElement | null, error: unknown): void {
+    const now = Date.now()
+    if (now - lastRenderErrorAt >= 5000) {
+      lastRenderErrorAt = now
+      options?.onRenderEvent?.({ kind: 'render-error', layer, error })
+    }
+    renderLoop.markRendered()
+    const glCtx = canvas ? (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) : null
+    if (canvas && glCtx?.isContextLost()) {
+      contextLost = true
+      scheduleContextRecovery(canvas)
+    }
+  }
+
   function renderNow() {
     if (!state.renderer || isDestroyed()) return
+    const canvas = canvasRef.value
+    if (isContextUnavailable(canvas)) {
+      renderLoop.markRendered()
+      return
+    }
     state.renderer.overlayObstacles = overlayObstacles()
     const view = options?.getRenderState?.() ?? editor.state
-    state.renderer.renderFromEditorState(
-      view,
-      editor.graph,
-      editor.textEditor,
-      canvasRef.value?.clientWidth ?? 0,
-      canvasRef.value?.clientHeight ?? 0,
-      shouldShowRulers(),
-      options?.layer ?? 'full',
-      editor.isInteractiveEditing()
-    )
+    try {
+      state.renderer.renderFromEditorState(
+        view,
+        editor.graph,
+        editor.textEditor,
+        canvas?.clientWidth ?? 0,
+        canvas?.clientHeight ?? 0,
+        shouldShowRulers(),
+        layer,
+        editor.isInteractiveEditing()
+      )
+    } catch (error) {
+      handleRenderError(canvas, error)
+      return
+    }
     renderLoop.markRendered()
     options?.onFrame?.({ panX: view.panX, panY: view.panY, zoom: view.zoom })
     reportPresented(state.renderer)
-    if (options?.layer === 'scene' && tileWorkPending(state.renderer)) {
+    if (layer === 'scene' && tileWorkPending(state.renderer)) {
       renderLoop.markDirty()
     }
   }
@@ -268,6 +367,7 @@ export function createCanvasSurfaceManager({
   )
 
   function destroy() {
+    detachContextListeners()
     stopPlaceholders()
     stopPresentationRefresh()
     stopColorSpaceRefresh()

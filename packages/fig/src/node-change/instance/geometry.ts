@@ -84,8 +84,15 @@ export function snapshotInstanceGeometry(
   const visit = (node: SceneNode): void => {
     for (const child of graph.getChildren(node.id)) {
       const path = instanceExportAddress(graph, owner, child, resolveGuid)
-      if (!path)
-        throw new Error(`Missing instance geometry address for ${child.id} under ${owner.id}`)
+      if (!path) {
+        // An orphaned child inside an instance (e.g. after its source layer was deleted or
+        // mutated) has no derived symbol address; skip its geometry snapshot instead of
+        // aborting the whole document save.
+        console.warn(
+          `[fig-export] Skipping derived geometry for unmapped instance child ${child.id} under ${owner.id}`
+        )
+        continue
+      }
       const id = key(path)
       if (visited.has(id))
         throw new Error(`Ambiguous instance geometry address ${id} under ${owner.id}`)

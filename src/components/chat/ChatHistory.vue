@@ -15,6 +15,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { DAY_MS } from '@open-pencil/std/timing'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { openSettingsDialog } from '@/app/settings/dialog'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppConfirmationDialog } from '@/components/ui/dialog'
@@ -248,6 +249,9 @@ function closeMenu(event: Event) {
                   @select="selectedId && emit('saveTrace', selectedId)"
                   >{{ ai.saveChatTrace }}</DropdownMenuItem
                 >
+                <DropdownMenuItem :class="item" @select="openSettingsDialog('diagnostics')">{{
+                  ai.openAppLogs
+                }}</DropdownMenuItem>
                 <DropdownMenuItem :class="item" @select="confirmDelete">{{
                   ai.deleteChat
                 }}</DropdownMenuItem>

@@ -69,4 +69,12 @@ export interface UseCanvasOptions {
    * screen. Not called by default; on a page that scrolls, a move measured here includes scroll.
    */
   onViewportMove?: (dx: number, dy: number) => void
+  /**
+   * Called when the canvas WebGL context is lost, restored, or a render frame throws.
+   */
+  onRenderEvent?: (event: {
+    kind: 'context-lost' | 'context-restored' | 'render-error'
+    layer: CanvasRenderLayer
+    error?: unknown
+  }) => void
 }

@@ -19,5 +19,6 @@ export const aiProcessTraceDefaults = {
   processSummaryTools: params('{count} tools'),
   processSummarySubagents: params('{count} subagents'),
   imageAnalysisHeading: 'Reference image analysis',
-  imageAnalysisSummary: params('Analyzed by {model} · {seconds}s')
+  imageAnalysisSummary: params('Analyzed by {model} · {seconds}s'),
+  openAppLogs: 'View app logs…'
 } as const

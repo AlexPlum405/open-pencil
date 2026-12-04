@@ -415,18 +415,22 @@ export function render(
 
       p.beginPhase('render:scene')
       if (layer === 'scene' && !requiresUncachedSceneRender) {
-        // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
-        const tiled = r.tiledScene.renderFrame(
-          r,
-          sceneCanvas,
-          graph,
-          sceneVersion,
-          r.navigationGeneration
-        )
-        r.tiledScenePending = tiled.pending
-        r.tiledSceneBackgroundPending = tiled.backgroundPending
-        r.tiledSceneCovered = tiled.covered
-        p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
+        const tiled = r.tiledScene.renderFrame(r, sceneCanvas, graph, sceneVersion, r.navigationGeneration)
+        if (tiled.surfaceAllocationFailed && !tiled.covered) {
+          // Offscreen tile FBO allocation failed: draw directly so the viewport never stays blank.
+          sceneCanvas.translate(r.panX, r.panY)
+          sceneCanvas.scale(r.zoom, r.zoom)
+          renderSceneContent(r, sceneCanvas, graph, overlays, sceneVersion, false, 'tile-surface-fallback', true)
+          r.tiledScenePending = false
+          r.tiledSceneBackgroundPending = false
+          r.tiledSceneCovered = true
+          p.setScenePictureMode('volatile', 'tile-surface-fallback')
+        } else {
+          r.tiledScenePending = tiled.pending
+          r.tiledSceneBackgroundPending = tiled.backgroundPending
+          r.tiledSceneCovered = tiled.covered
+          p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
+        }
       } else {
         sceneCanvas.translate(r.panX, r.panY)
         sceneCanvas.scale(r.zoom, r.zoom)

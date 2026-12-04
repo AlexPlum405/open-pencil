@@ -521,6 +521,7 @@
   "processSummarySubagents": "{count} 个子任务",
   "imageAnalysisHeading": "参考图分析",
   "imageAnalysisSummary": "由 {model} 分析 · {seconds}s",
+  "openAppLogs": "查看应用日志…",
   "thinkingElapsed": "思考中 · {seconds} 秒",
   "historyToday": "今天",
   "historyYesterday": "昨天",

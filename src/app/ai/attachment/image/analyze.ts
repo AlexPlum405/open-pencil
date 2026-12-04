@@ -10,6 +10,7 @@ import { createAIModelRuntime } from '@/app/ai/models'
 import { answersQuestions, askModel } from '@/app/ai/models/ask'
 import { boundedImageScale } from '@/app/ai/tools/vision/render'
 import type { VisionModelDependencies } from '@/app/ai/tools/vision/runtime'
+import { recordRuntimeError } from '@/app/diagnostics'
 import type { EditorStore } from '@/app/editor/active-store'
 
 const MAX_IMAGE_ANALYSIS_TOKENS = 1200
@@ -179,7 +180,12 @@ export async function analyzeAttachedImagesWithRecord(
     }
   } catch (error) {
     if (state.timeoutReason && !signal?.aborted) {
-      throw new Error(state.timeoutReason)
+      const timeoutError = new Error(state.timeoutReason)
+      recordRuntimeError(timeoutError, 'rejection', `image-analysis:${modelLabel}`)
+      throw timeoutError
+    }
+    if (!signal?.aborted) {
+      recordRuntimeError(error, 'rejection', `image-analysis:${modelLabel}`)
     }
     throw error
   } finally {

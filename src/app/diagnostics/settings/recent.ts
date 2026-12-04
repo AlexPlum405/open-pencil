@@ -4,6 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import {
   diagnostics,
+  formatDiagnosticLogLine,
   type DiagnosticCategory,
   type DiagnosticEvent,
   type DiagnosticEventSummary
@@ -26,6 +27,7 @@ export function useRecentDiagnostics(
   const events = shallowRef<DiagnosticEvent[]>([])
   const level = ref<DiagnosticsLevelFilter>('all')
   const category = ref<DiagnosticCategory | 'all'>('all')
+  const query = ref('')
   const limit = ref(DIAGNOSTICS_PAGE_SIZE)
 
   let version = 0
@@ -38,14 +40,25 @@ export function useRecentDiagnostics(
   }
 
   const categories = computed(() => uniq(events.value.map((event) => event.category)))
-  const matching = computed(() =>
-    events.value.filter(
-      (event) =>
-        (level.value === 'all' || event.level === 'warning' || event.level === 'error') &&
-        (category.value === 'all' || event.category === category.value)
-    )
-  )
+  const matching = computed(() => {
+    const needle = query.value.trim().toLowerCase()
+    return events.value.filter((event) => {
+      if (level.value !== 'all' && event.level !== 'warning' && event.level !== 'error') {
+        return false
+      }
+      if (category.value !== 'all' && event.category !== category.value) return false
+      if (needle && !formatDiagnosticLogLine(event).toLowerCase().includes(needle)) return false
+      return true
+    })
+  })
   const visible = computed(() => matching.value.slice(0, limit.value).map(summarize))
+  const visibleLogLines = computed(() =>
+    matching.value.slice(0, limit.value).map((event) => ({
+      id: event.id,
+      level: event.level,
+      text: formatDiagnosticLogLine(event)
+    }))
+  )
   const hasMore = computed(() => matching.value.length > limit.value)
 
   function showMore(): void {
@@ -53,7 +66,7 @@ export function useRecentDiagnostics(
   }
 
   // A new filter starts from the first page.
-  watch([level, category], () => {
+  watch([level, category, query], () => {
     limit.value = DIAGNOSTICS_PAGE_SIZE
   })
 
@@ -73,11 +86,13 @@ export function useRecentDiagnostics(
 
   return {
     visible,
+    visibleLogLines,
     total: computed(() => matching.value.length),
     hasMore,
     showMore,
     level,
     category,
-    categories
+    categories,
+    query
   }
 }

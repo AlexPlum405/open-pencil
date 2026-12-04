@@ -1,5 +1,6 @@
 import { errorMessage } from '@open-pencil/std/errors'
 
+import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast, type ToastHandle } from '@/app/shell/ui'
 import { formatBytes } from '@/components/ui/feedback/progress'
@@ -62,6 +63,15 @@ export function showSaveFailure(
   retry: () => Promise<unknown>,
   options: SaveFeedbackOptions = {}
 ): boolean {
+  const described = describeDiagnosticError(message)
+  recordDocumentFailure({
+    operation: 'save',
+    format: 'fig',
+    errorName: described.errorName,
+    errorCode: described.errorCode,
+    errorMessage: message,
+    retryable: true
+  })
   const { key } = options
   const shown = key !== undefined && failureToasts.has(key)
   if (key) removeFailureToast(key)

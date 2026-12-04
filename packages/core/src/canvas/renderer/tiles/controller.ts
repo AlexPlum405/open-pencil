@@ -79,6 +79,8 @@ export interface TiledSceneFrameResult {
   uncoveredAreaCount: number
   /** Those of the uncovered areas that lie over the page's content rather than empty canvas. */
   uncoveredContentAreaCount: number
+  /** True when offscreen tile surface allocation failed during this frame. */
+  surfaceAllocationFailed?: boolean
 }
 
 export interface TiledSceneControllerOptions {
@@ -122,6 +124,7 @@ export class TiledSceneController {
   private backgroundSaturated = false
   /** The last frame withheld the background stages for the quiet spell: frames must go on. */
   private backgroundWaiting = false
+  private surfaceAllocationFailedThisFrame = false
   private readonly tileCacheBudget: (viewportBytes: number, memory: TileMemory) => number
   private memory: TileMemory = {}
   /** The tile bytes of the last frame's viewport, which a change of memory resizes the cache to. */
@@ -205,6 +208,7 @@ export class TiledSceneController {
     contentGeneration: number,
     navigationGeneration: number
   ): TiledSceneFrameResult {
+    this.surfaceAllocationFailedThisFrame = false
     this.navigationGeneration = navigationGeneration
     this.navigationActive = navigating(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
@@ -273,15 +277,7 @@ export class TiledSceneController {
 
     const visible = planTiles(
       this.tileCache,
-      {
-        pageId: renderer.pageId,
-        level,
-        viewport,
-        overscanTiles: 0,
-        navigationGeneration,
-        contentGeneration,
-        estimateCost: () => 0
-      },
+      { pageId: renderer.pageId, level, viewport, overscanTiles: 0, navigationGeneration, contentGeneration, estimateCost: () => 0 },
       true
     ).visible
     const presentation = this.presentLevel(visible, renderer.pageId, level, index.bounds())
@@ -330,7 +326,8 @@ export class TiledSceneController {
       metrics,
       fallbackTileCount: presentation.fallback.length,
       uncoveredAreaCount: presentation.uncovered,
-      uncoveredContentAreaCount: presentation.uncoveredContent
+      uncoveredContentAreaCount: presentation.uncoveredContent,
+      surfaceAllocationFailed: this.surfaceAllocationFailedThisFrame
     }
   }
 
@@ -484,16 +481,11 @@ export class TiledSceneController {
     const tile =
       job.kind === 'downsample'
         ? this.downsample(renderer, job)
-        : renderTile(
-            renderer,
-            graph,
-            index,
-            job.key,
-            this.pictureCache,
-            this.surfacePool,
-            regionCache
-          )
-    if (!tile) return { renderMs: 0, overBudget: job.kind !== 'downsample' }
+        : renderTile(renderer, graph, index, job.key, this.pictureCache, this.surfacePool, regionCache)
+    if (!tile) {
+      if (job.kind !== 'downsample') this.surfaceAllocationFailedThisFrame = true
+      return { renderMs: 0, overBudget: job.kind !== 'downsample' }
+    }
     if (job.kind !== 'downsample') {
       this.costs.record(job.key, this.now() - startedAt, tile.chunkCount)
     }

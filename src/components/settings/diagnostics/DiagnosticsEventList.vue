@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -9,18 +9,34 @@ import { useRecentDiagnostics } from '@/app/diagnostics/settings/recent'
 import { useDateFormat } from '@/app/i18n/date'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
 const { refreshStats } = defineProps<{ refreshStats: () => Promise<void> }>()
 const messages = useMessages('diagnostics')
+const common = useMessages('common')
 const dates = useDateFormat()
 
-const { visible, total, hasMore, showMore, level, category, categories } = useRecentDiagnostics(
-  (event) => summarizeDiagnosticEvent(event, messages.value),
-  refreshStats
-)
+const { visible, visibleLogLines, total, hasMore, showMore, level, category, categories, query } =
+  useRecentDiagnostics(
+    (event) => summarizeDiagnosticEvent(event, messages.value),
+    refreshStats
+  )
+
+const viewMode = ref<'cards' | 'stream'>('stream')
+const viewModeOptions = computed(() => [
+  { value: 'stream', label: messages.value.viewLogStream },
+  { value: 'cards', label: messages.value.viewCards }
+])
+const viewModeModel = computed({
+  get: () => viewMode.value,
+  set: (value: string) => {
+    viewMode.value = value === 'cards' ? 'cards' : 'stream'
+  }
+})
+const logStreamText = computed(() => visibleLogLines.value.map((line) => line.text).join('\n'))
 
 const levelOptions = computed(() => [
   { value: 'all', label: messages.value.filterAll },
@@ -59,12 +75,20 @@ const categoryOptions = computed(() => [
 <template>
   <div class="space-y-2" data-slot="diagnostics-events">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <SegmentedControl
-        v-model="levelModel"
-        :options="levelOptions"
-        :label="messages.filterLevel"
-        size="sm"
-      />
+      <div class="flex flex-wrap items-center gap-2">
+        <SegmentedControl
+          v-model="levelModel"
+          :options="levelOptions"
+          :label="messages.filterLevel"
+          size="sm"
+        />
+        <SegmentedControl
+          v-model="viewModeModel"
+          :options="viewModeOptions"
+          :label="messages.viewLogStream"
+          size="sm"
+        />
+      </div>
       <AppSelect
         v-model="category"
         :options="categoryOptions"
@@ -72,7 +96,43 @@ const categoryOptions = computed(() => [
         :ui="{ trigger: 'w-40' }"
       />
     </div>
-    <SettingsGroup v-if="visible.length">
+    <div class="flex items-center gap-2">
+      <input
+        v-model="query"
+        type="search"
+        :placeholder="messages.searchLogsPlaceholder"
+        class="h-7 min-w-0 flex-1 rounded-md border border-border bg-input px-2.5 text-2xs text-surface placeholder:text-muted/70 focus:border-accent focus:outline-none"
+      />
+      <AppCopyButton
+        v-if="visibleLogLines.length"
+        size="xs"
+        variant="outline"
+        :value="logStreamText"
+        :label="messages.copyLogLines"
+        :copied-label="common.copied"
+      />
+    </div>
+    <div
+      v-if="viewMode === 'stream' && visibleLogLines.length"
+      data-slot="diagnostics-log-stream"
+      class="max-h-72 overflow-auto rounded-lg border border-border bg-input p-2.5 font-mono text-3xs leading-relaxed select-text"
+    >
+      <div
+        v-for="line in visibleLogLines"
+        :key="line.id"
+        class="whitespace-pre-wrap break-all"
+        :class="
+          line.level === 'error'
+            ? 'text-error'
+            : line.level === 'warning'
+              ? 'text-warning'
+              : 'text-surface/90'
+        "
+      >
+        {{ line.text }}
+      </div>
+    </div>
+    <SettingsGroup v-else-if="visible.length">
       <CollapsibleRoot v-for="event in visible" :key="event.id" data-slot="diagnostics-event">
         <CollapsibleTrigger
           class="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-start text-2xs hover:bg-hover"

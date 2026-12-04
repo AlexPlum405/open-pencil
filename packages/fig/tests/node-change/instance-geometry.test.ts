@@ -44,6 +44,17 @@ test('geometry snapshots reject ambiguous occurrence addresses', () => {
   ).toThrow('Ambiguous instance geometry address')
 })
 
+test('geometry snapshots skip unmapped orphaned children instead of failing document save', () => {
+  const { graph, source, owner } = fixture()
+  graph.createNode('RECTANGLE', owner.id, { name: 'Orphaned child', width: 32, height: 32 })
+  const result = snapshotInstanceGeometry(graph, owner, stringToGuid, [], (node) => ({
+    size: { x: node.width, y: node.height }
+  }))
+  expect(result).toEqual([
+    { guidPath: { guids: [stringToGuid(source.id)] }, size: { x: 10, y: 20 } }
+  ])
+})
+
 // Figma saves layers that have no override key with the unset GUID, so many siblings share it.
 test('layers saved with the unset override key keep distinct geometry addresses', () => {
   const at = (localID: number) => ({ sessionID: 1, localID })

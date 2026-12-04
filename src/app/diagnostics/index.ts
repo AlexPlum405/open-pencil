@@ -12,10 +12,12 @@ export {
   storageOperationForJob
 } from './events'
 export { describeDiagnosticError, diagnosticErrorDetails, mayQuoteContent } from './error'
+export { formatDiagnosticLogLine, formatLogTimestamp, queryDiagnosticLogs } from './format'
+export type { DiagnosticLogQuery } from './format'
 export { summarizeDiagnosticEvent } from './summary'
 export type { DiagnosticEventSummary } from './summary'
 export { diagnostics } from './recorder'
-export { useDiagnosticsSettings } from './settings'
+export { isDiagnosticsEnabled, useDiagnosticsSettings } from './settings'
 export type {
   AIDiagnosticUsage,
   DiagnosticCategory,

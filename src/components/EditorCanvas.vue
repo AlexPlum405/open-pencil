@@ -32,6 +32,7 @@ import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { autoLayoutValueAnchor, type AutoLayoutValueField } from '@open-pencil/vue/shared/input'
 
 import { useAIChat } from '@/app/ai/chat/use'
+import { recordRuntimeError } from '@/app/diagnostics'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
@@ -114,6 +115,28 @@ function canvasReady() {
   detachCanvas ??= store.preparationController.attachCanvas()
 }
 
+function handleCanvasRenderEvent(event: {
+  kind: 'context-lost' | 'context-restored' | 'render-error'
+  layer: string
+  error?: unknown
+}) {
+  if (event.kind === 'context-lost') {
+    recordRuntimeError(
+      new Error(`WebGL context lost on ${event.layer} canvas; attempting automatic surface recovery`),
+      'window',
+      `canvas:${event.layer}:context-lost`
+    )
+    return
+  }
+  if (event.kind === 'render-error') {
+    recordRuntimeError(
+      event.error ?? new Error(`Canvas render failed on ${event.layer} layer`),
+      'window',
+      `canvas:${event.layer}:render-error`
+    )
+  }
+}
+
 useCanvas(sceneCanvasRef, store, {
   layer: 'scene',
   onFrame: (view) => {
@@ -124,6 +147,7 @@ useCanvas(sceneCanvasRef, store, {
     store.preparationController.failCanvas(
       new Error('The canvas could not start', { cause: error })
     ),
+  onRenderEvent: handleCanvasRenderEvent,
   shouldSuspendRender,
   showRulers: false,
   getRenderState,
@@ -144,6 +168,7 @@ const {
   layer: 'overlays',
   // The scene canvas reports a canvas that cannot start.
   onFailed: () => undefined,
+  onRenderEvent: handleCanvasRenderEvent,
   get showRulers() {
     return (
       appRuntimeConfig.showRulers &&
