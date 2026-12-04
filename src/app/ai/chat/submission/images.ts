@@ -7,9 +7,10 @@ import type { EditorStore } from '@/app/editor/active-store'
 export async function prepareSubmittedImages(
   editor: EditorStore,
   text: string,
-  images: ImageAttachmentDraft[]
+  images: ImageAttachmentDraft[],
+  signal?: AbortSignal
 ) {
   const prepared = await Promise.all(images.map((image) => prepareImageAttachment(image.file)))
-  const findings = await analyzeAttachedImages(editor, text, prepared)
+  const findings = await analyzeAttachedImages(editor, text, prepared, undefined, signal)
   return { prepared, findings }
 }

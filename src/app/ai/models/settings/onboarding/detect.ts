@@ -21,6 +21,20 @@ export interface DetectedEnvProvider {
 export interface DetectedCLIConfig {
   clientId: string
   label: string
+  providerId?: string
+  hasApiKey?: boolean
+  baseUrl?: string
+  model?: string
+  warnings?: string[]
+}
+
+export interface ImportedCLICredential {
+  clientId: string
+  providerId: string
+  apiKey?: string
+  baseUrl?: string
+  model?: string
+  warnings?: string[]
 }
 
 export interface DetectedLocalServer {
@@ -146,6 +160,25 @@ export async function readLocalAIEnvKey(envVar: string): Promise<string | null> 
   }
 }
 
+/**
+ * Reads a parsed local CLI credential (Claude Code, Codex, Gemini CLI, OpenCode)
+ * after an explicit user click on "Import".
+ */
+export async function readLocalCLICredential(
+  clientId: string,
+  providerId?: string
+): Promise<ImportedCLICredential | null> {
+  if (!isTauri()) return null
+  try {
+    return await invoke<ImportedCLICredential | null>('read_local_cli_credential', {
+      clientId,
+      providerId: providerId ?? null
+    })
+  } catch {
+    return null
+  }
+}
+
 interface LocalAIDetectionOptions {
   answers: OnboardingAnswers
   updateConnection: (providerID: OnboardingAccess, patch: OnboardingConnectionPatch) => void
@@ -196,12 +229,29 @@ export function useLocalAIDetection({ answers, updateConnection }: LocalAIDetect
     })
   }
 
+  async function importDetectedCLIConfig(item: DetectedCLIConfig): Promise<boolean> {
+    const credential = await readLocalCLICredential(item.clientId, item.providerId)
+    if (!credential?.apiKey) return false
+    const targetProvider = isOnboardingAccess(credential.providerId)
+      ? credential.providerId
+      : ONBOARDING_SERVER_PROVIDER
+    if (!answers.access.includes(targetProvider)) {
+      answers.access = [...answers.access, targetProvider]
+    }
+    const patch: OnboardingConnectionPatch = { apiKey: credential.apiKey }
+    if (credential.baseUrl) patch.customBaseURL = credential.baseUrl
+    if (credential.model) patch.customModelID = credential.model
+    updateConnection(targetProvider, patch)
+    return true
+  }
+
   return {
     localEnv,
     localEnvScanning,
     refreshLocalEnvironment,
     ensureLocalEnvironmentScanned,
     importDetectedEnvProvider,
+    importDetectedCLIConfig,
     importDetectedLocalServer
   }
 }

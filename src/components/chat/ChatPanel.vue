@@ -663,7 +663,7 @@ function submitStarterPrompt(text: string): void {
         </template>
         <ChatTranscript
           :messages="messages"
-          :status="status"
+          :status="submission.busy.value && status === 'ready' ? 'submitted' : status"
           :show-continue="showContinue"
           :interrupted="Boolean(history.current.value?.interrupted) && status === 'ready'"
           :queued="queuedMessages"

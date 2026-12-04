@@ -168,6 +168,36 @@ describe('image attachment analysis', () => {
     })
   })
 
+  test('falls back to a vision-capable design model when Vision role is unassigned', async () => {
+    const store = asDouble<EditorStore>({ state: { selectedIds: new Set() } })
+    const askedRoles: string[] = []
+    const findings = await analyzeAttachedImages(store, 'Extract UI kit', [image], {
+      createRuntime: async (role) => {
+        askedRoles.push(role)
+        if (role === 'vision') return null
+        return {
+          kind: 'direct',
+          model: {} as LanguageModel,
+          role: {
+            requestedRole: 'design',
+            profile: {
+              modelID: 'anthropic/claude-sonnet-4.6',
+              customModelID: '',
+              capabilities: ['tools', 'vision'],
+              maxOutputTokens: 8000,
+              thinkingLevel: ''
+            },
+            connection: { providerID: 'openrouter' }
+          }
+        } as never
+      },
+      inspect: async () => ({ text: 'Detected dark SaaS sidebar and table.' }) as never
+    })
+
+    expect(askedRoles).toEqual(['vision', 'design'])
+    expect(findings).toBe('Detected dark SaaS sidebar and table.')
+  })
+
   test('passes textual findings rather than image data to Design', () => {
     const message = designMessageWithImageFindings(
       'Match this layout',

@@ -8,6 +8,7 @@ import { designModelConnection } from '@/app/ai/models'
 import { modelProviderName } from '@/app/ai/models/provider-name'
 import type { AISetupEntry } from '@/app/ai/models/settings/onboarding/dialog'
 import type {
+  DetectedCLIConfig,
   DetectedEnvProvider,
   DetectedLocalServer
 } from '@/app/ai/models/settings/onboarding/detect'
@@ -68,14 +69,28 @@ const {
   localEnv
 } = onboarding
 const importedLocalKeys = ref<string[]>([])
+const importableCLIConfigs = computed(() =>
+  localEnv.value.cliConfigs.filter((item) => item.hasApiKey)
+)
 const hasDetectedLocalSources = computed(
-  () => localEnv.value.envProviders.length > 0 || localEnv.value.localServers.length > 0
+  () =>
+    localEnv.value.envProviders.length > 0 ||
+    importableCLIConfigs.value.length > 0 ||
+    localEnv.value.localServers.length > 0
 )
 
 async function importEnvProvider(item: DetectedEnvProvider): Promise<void> {
   const ok = await onboarding.importDetectedEnvProvider(item)
   if (ok && !importedLocalKeys.value.includes(item.envVar)) {
     importedLocalKeys.value = [...importedLocalKeys.value, item.envVar]
+  }
+}
+
+async function importCLIConfig(item: DetectedCLIConfig): Promise<void> {
+  const key = `${item.clientId}:${item.providerId ?? ''}`
+  const ok = await onboarding.importDetectedCLIConfig(item)
+  if (ok && !importedLocalKeys.value.includes(key)) {
+    importedLocalKeys.value = [...importedLocalKeys.value, key]
   }
 }
 
@@ -205,6 +220,24 @@ async function finish(): Promise<void> {
               @click="importEnvProvider(item)"
             >
               {{ modelProviderName(item.providerId) }} · {{ item.envVar }}
+            </AppButton>
+            <AppButton
+              v-for="item in importableCLIConfigs"
+              :key="`${item.clientId}:${item.providerId ?? ''}`"
+              size="xs"
+              :variant="
+                importedLocalKeys.includes(`${item.clientId}:${item.providerId ?? ''}`)
+                  ? 'solid'
+                  : 'outline'
+              "
+              :color="
+                importedLocalKeys.includes(`${item.clientId}:${item.providerId ?? ''}`)
+                  ? 'primary'
+                  : undefined
+              "
+              @click="importCLIConfig(item)"
+            >
+              {{ item.label }}{{ item.model ? ` (${item.model})` : '' }}
             </AppButton>
             <AppButton
               v-for="server in localEnv.localServers"

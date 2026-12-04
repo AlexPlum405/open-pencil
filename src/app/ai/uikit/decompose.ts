@@ -50,9 +50,9 @@ export function buildImageToUIKitPrompt(options: UIKitDecomposeOptions = {}): st
     `- Create an Auto-Layout frame named \`UI Kit / Components\` at x=${originX}, y=${originY} (width 480, vertical layout, generous padding and section headings).`,
     '- Inside it, identify the repeatable UI atoms/molecules from the reference (e.g., Button variants, Input/Search, Badge/Tag, Card, Nav Item, Avatar/List Row) and define them as real `<Component>` / `<ComponentSet>` masters with `property(...)` props bound to the `UIKit` variables.',
     '',
-    'Stage 3 — Screen Assembly with Instances & Visual Check:',
+    'Stage 3 — Screen Assembly with Instances & Deterministic Parity Check:',
     `- Create the reconstructed screen frame at x=${screenX}, y=${originY} (non-overlapping with \`UI Kit / Components\`).`,
     '- Assemble the screen using `<Instance of="..." />` referencing the Stage 2 master components wherever applicable — do NOT duplicate flat primitives for repeated controls.',
-    '- After rendering, run `describe` and `lint` on the new frames to verify layout hierarchy, contrast, and zero clipping/overlap, then summarize the created variables and components.'
+    '- After rendering, call `verify_uikit_parity` (and `lint`) to deterministically verify UIKit variables, variable bindings, component masters, and `<Instance>` reuse. If `status` is `"needs_iteration"` (`parityScore < 0.85`), fix every listed gap and re-run `verify_uikit_parity` before finishing.'
   ].join('\n')
 }

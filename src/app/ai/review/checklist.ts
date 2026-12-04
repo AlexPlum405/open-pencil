@@ -9,6 +9,7 @@ import {
   type ReviewDimension,
   type ReviewSeverity
 } from './schema'
+import { visualParityStatusFromChecks } from './visual-parity'
 
 export {
   REVIEW_DIMENSIONS,
@@ -192,10 +193,14 @@ export function normalizeReviewChecklist(
     }
   })
 
+  const passedCount = items.filter((item) => item.passed).length
+  const totalCount = REVIEW_DIMENSIONS.length
   const checklist: ReviewChecklist = {
     items,
-    passedCount: items.filter((item) => item.passed).length,
-    totalCount: REVIEW_DIMENSIONS.length
+    passedCount,
+    totalCount,
+    parityScore: Number((passedCount / totalCount).toFixed(3)),
+    verdict: visualParityStatusFromChecks(passedCount, totalCount)
   }
   if (options.round !== undefined) checklist.round = options.round
   if (options.previousPassedCount !== undefined) {

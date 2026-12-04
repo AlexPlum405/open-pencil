@@ -42,6 +42,7 @@ import { skillCatalog } from '@/app/ai/skills/catalog'
 import { appSkillLibrary, type SkillLibrary } from '@/app/ai/skills/library'
 import { createSkillTools, SKILL_TOOL_NAMES } from '@/app/ai/skills/tools'
 import { createDesignTeamTools, TEAM_TOOL_NAMES } from '@/app/ai/team'
+import { createUIKitParityTools, UIKIT_TOOL_NAMES } from '@/app/ai/uikit/verify-parity'
 import {
   createAITools,
   currentRun,
@@ -199,7 +200,8 @@ export function createToolLoopTransport({
       maxOutputTokens,
       encodeModelImage,
       onTranscript: (transcript) => emitSubagent?.(transcript)
-    })
+    }),
+    ...createUIKitParityTools(store)
   }
   // Read again for each message, so skills installed or switched off since apply to the next one.
   // Only skills the model may load: one the user runs by name stays out of the listing and tools.
@@ -270,6 +272,7 @@ export function createToolLoopTransport({
       )
       if (offeredSkills.length > 0) for (const name of SKILL_TOOL_NAMES) enabledNames.add(name)
       for (const name of TEAM_TOOL_NAMES) enabledNames.add(name)
+      for (const name of UIKIT_TOOL_NAMES) enabledNames.add(name)
       preview.clear()
       // Keep the full catalog for validating history; offer only enabled tools to this request.
       const offered = Object.fromEntries(

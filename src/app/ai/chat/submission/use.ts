@@ -13,12 +13,10 @@ import {
 } from '@/app/ai/attachment/presentation/store'
 import { appendSkillContext } from '@/app/ai/chat/context'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
-import { commandsAsText } from '@/app/ai/chat/references/command'
-import { mentionedNodes } from '@/app/ai/chat/references/nodes'
 import { appendActiveDesignContext } from '@/app/ai/chat/submission/design-context'
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
 import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
-import { chatToResend } from '@/app/ai/chat/submission/resend'
+import { chatToResend, prepareResendTurn } from '@/app/ai/chat/submission/resend'
 import { sendText } from '@/app/ai/chat/submission/text'
 import type { ChatInstance, ChatSubmission } from '@/app/ai/chat/submission/types'
 import { restoreTurn, revertTurn } from '@/app/ai/reply/turns'
@@ -40,6 +38,7 @@ export function useChatSubmission(options: SubmissionOptions) {
   /** A message sent but not in the chat yet, shown while the chat connects or compacts first. */
   const sending = shallowRef<ChatSubmission | null>(null)
   let operationVersion = 0
+  let prepareAbort: AbortController | null = null
 
   const undone = useUndoRecords(options)
   const { withTurn } = undone
@@ -56,10 +55,6 @@ export function useChatSubmission(options: SubmissionOptions) {
     await options.flush?.().catch(() => undefined)
   }
 
-  /**
-   * Shows the message at once and sends it once its images are prepared. A failure before it
-   * is sent takes the message back out, so the composer can restore the draft.
-   */
   async function sendAttachments(
     currentChat: ChatInstance,
     submission: ChatSubmission,
@@ -74,9 +69,10 @@ export function useChatSubmission(options: SubmissionOptions) {
       { id: messageId, role: 'user', parts: [{ type: 'text', text: submission.modelText }] }
     ]
     setVisibleMessageText(messageId, submission.displayText)
-    const draftImages = imageDraftPresentations(messageId, submission.images)
-    setMessageAttachments(messageId, [...nodeAttachments, ...draftImages])
-    // The message previews its images from their files; the composer's previews go once sent.
+    setMessageAttachments(messageId, [
+      ...nodeAttachments,
+      ...imageDraftPresentations(messageId, submission.images)
+    ])
     const send = () => {
       dispatch()
       for (const image of submission.images) revokeImagePreviewURL(image.previewURL)
@@ -90,34 +86,37 @@ export function useChatSubmission(options: SubmissionOptions) {
       return
     }
 
-    const images = await prepareSubmittedImages(
-      editor,
-      submission.modelText,
-      submission.images
-    ).catch((error: unknown) => {
+    const abortController = new AbortController()
+    prepareAbort = abortController
+    let preparedImages: Awaited<ReturnType<typeof prepareSubmittedImages>>['prepared']
+    let findings: string
+    try {
+      ;({ prepared: preparedImages, findings } = await prepareSubmittedImages(
+        editor,
+        submission.modelText,
+        submission.images,
+        abortController.signal
+      ))
+    } catch (error) {
       currentChat.messages = currentChat.messages.filter((message) => message.id !== messageId)
       deleteMessageAttachments(messageId)
       throw error
-    })
-    const { prepared: preparedImages, findings } = images
+    } finally {
+      if (prepareAbort === abortController) prepareAbort = null
+    }
     if (version !== operationVersion || options.chat.value !== currentChat) return
 
-    const normalizedImages = preparedImagePresentations(
-      messageId,
-      submission.images,
-      preparedImages
-    )
-    setMessageAttachments(messageId, [...nodeAttachments, ...normalizedImages])
+    setMessageAttachments(messageId, [
+      ...nodeAttachments,
+      ...preparedImagePresentations(messageId, submission.images, preparedImages)
+    ])
     send()
+    const names = submission.images.map((image) => image.file.name)
     await withTurn(currentChat, () =>
       currentChat
         .sendMessage({
           messageId,
-          text: designMessageWithImageFindings(
-            submission.modelText,
-            submission.images.map((image) => image.file.name),
-            findings
-          )
+          text: designMessageWithImageFindings(submission.modelText, names, findings)
         })
         .catch(() => undefined)
     )
@@ -207,32 +206,24 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
-  /** Replaces the last user message and asks again, undoing the old reply's edits when it can. */
   async function resend(messageId: string, text: string): Promise<void> {
     const currentChat = await chatToResend(options, readyChat())
     const trimmed = text.trim()
     if (!currentChat || !trimmed) return
-    const index = currentChat.messages.findIndex((message) => message.id === messageId)
-    const later = currentChat.messages.slice(index + 1)
-    if (index === -1 || later.some((message) => message.role === 'user')) return
     options.clearFailure()
-    for (const message of later) if (message.role === 'assistant') revertTurn(message.id)
-    // Replies after the edited message are replaced; what it reported needs a new report.
-    const note = undone.note(commandsAsText(trimmed), currentChat.messages.slice(0, index))
-    const skill = await invokedSkill(trimmed)
-    setVisibleMessageText(messageId, trimmed)
-    // The layers the edited text mentions replace the previews the message showed.
-    const editor = options.getEditor()
-    setMessageAttachments(
+    const prepared = await prepareResendTurn(
+      currentChat,
       messageId,
-      snapshotNodes(editor, messageId, mentionedNodes(editor.graph, trimmed))
+      trimmed,
+      options.getEditor(),
+      undone.note
     )
+    if (!prepared) return
     try {
-      await withTurn(currentChat, () => {
-        const text = appendActiveDesignContext(appendSkillContext(note.text, skill), editor)
-        return currentChat.sendMessage({ messageId, text }).catch(() => undefined)
-      })
-      undone.reported(currentChat, note.reports, messageId)
+      await withTurn(currentChat, () =>
+        currentChat.sendMessage({ messageId, text: prepared.text }).catch(() => undefined)
+      )
+      undone.reported(currentChat, prepared.reports as never, messageId)
     } finally {
       await options.flush?.().catch(() => undefined)
     }
@@ -240,17 +231,22 @@ export function useChatSubmission(options: SubmissionOptions) {
 
   function cancel(): void {
     operationVersion += 1
+    prepareAbort?.abort()
+    prepareAbort = null
     isPreparingAttachments.value = false
     sending.value = null
   }
 
-  const busy = computed(() => isPreparingAttachments.value)
+  function stop() {
+    prepareAbort?.abort()
+    return options.chat.value?.stop()
+  }
 
   return {
-    busy,
+    busy: computed(() => isPreparingAttachments.value),
     sending: shallowReadonly(sending),
     cancel,
-    stop: () => options.chat.value?.stop(),
+    stop,
     submit,
     regenerate,
     resend,

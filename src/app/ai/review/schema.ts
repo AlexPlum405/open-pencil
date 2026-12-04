@@ -38,10 +38,15 @@ export const reviewChecklistItemSchema = v.object({
 
 export type ReviewChecklistItem = v.InferOutput<typeof reviewChecklistItemSchema>
 
+export const REVIEW_VERDICTS = ['verified', 'needs_review', 'needs_iteration', 'failed'] as const
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number]
+
 export const reviewChecklistSchema = v.object({
   items: v.array(reviewChecklistItemSchema),
   passedCount: v.number(),
   totalCount: v.number(),
+  parityScore: v.optional(v.number()),
+  verdict: v.optional(v.picklist(REVIEW_VERDICTS)),
   round: v.optional(v.number()),
   previousPassedCount: v.optional(v.number())
 })
