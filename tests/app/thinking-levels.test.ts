@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import { reasoningCallSettings } from '@/app/ai/models/reasoning/settings'
 import {
+  parseThinkingLevelKeys,
   resolveModelThinkingLevels,
+  THINKING_LEVEL_PRESETS,
   thinkingLevelLabel,
   thinkingLevelOptions
 } from '@/app/ai/models/thinking'
@@ -75,5 +77,25 @@ describe('custom per-model thinking levels', () => {
       providerOptions: { openrouter: { reasoning: { effort: 'disabled' } } }
     })
     expect(reasoningCallSettings('openai', 'default')).toEqual({})
+  })
+
+  test('parses pasted pipe/quote/comma thinking level lists and exposes provider presets', () => {
+    expect(parseThinkingLevelKeys('"off"|"low"|"medium"|"high"|"xhigh"|"max"')).toEqual([
+      'off',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max'
+    ])
+    expect(parseThinkingLevelKeys('off, low，high  ultra')).toEqual(['off', 'low', 'high', 'ultra'])
+    expect(THINKING_LEVEL_PRESETS.find((p) => p.id === 'claude-max')?.levels).toEqual([
+      'off',
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max'
+    ])
   })
 })

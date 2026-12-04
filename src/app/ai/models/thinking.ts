@@ -30,6 +30,33 @@ export function thinkingLevelLabel(level: ThinkingLevel, labels: ThinkingLevelLa
   return level
 }
 
+export interface ThinkingLevelPreset {
+  id: string
+  label: string
+  levels: readonly ThinkingLevel[]
+}
+
+/** Well-known provider effort vocabularies for 1-click setup. */
+export const THINKING_LEVEL_PRESETS: readonly ThinkingLevelPreset[] = [
+  { id: 'claude-max', label: 'Claude / Max', levels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'] },
+  { id: 'openai', label: 'OpenAI', levels: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
+  { id: 'standard', label: 'Standard', levels: ['off', 'low', 'medium', 'high'] }
+]
+
+/**
+ * Parses user-typed or pasted thinking level keys.
+ * Supports comma/space/pipe separation and strips surrounding quotes
+ * (e.g. pasting `"off"|"low"|"medium"|"high"|"xhigh"|"max"` directly).
+ */
+export function parseThinkingLevelKeys(raw: string): ThinkingLevel[] {
+  return uniq(
+    raw
+      .split(/[\s,，|;]+/)
+      .map((token) => token.replaceAll(/^['"`]+|['"`]+$/g, '').trim())
+      .filter((token) => token.length > 0 && token.length <= 64)
+  )
+}
+
 /**
  * Resolves the ordered list of thinking levels a model profile offers.
  * When `customLevels` is omitted or empty, all built-in levels are offered.
