@@ -79,5 +79,8 @@ export const aiDesignContextDefaults = {
   uikitExtractAria: 'Extract tokens, components, and screen instances from attached images',
   uikitExtractPromptLabel: 'Extract componentized UI Kit from reference image',
   teamModeTrigger: 'Team',
-  teamModeAria: 'Toggle parallel design team mode for multi-section pages'
+  teamModeAria: 'Toggle parallel design team mode for multi-section pages',
+  aiSetupDetectedLocalTitle: 'Detected on this computer',
+  aiSetupDetectedLocalDescription:
+    'Import a local key or running model server with one click.'
 } as const

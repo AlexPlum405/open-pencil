@@ -13,6 +13,7 @@ import { designToComponentMap, designToTokens, importDesignTokens } from '#core/
 import { addComment, getComments, replyToComment, resolveComment } from '#core/tools/comments'
 import {
   createInstance,
+  createFromTemplate,
   createPage,
   createConnectorTool,
   createShape,
@@ -26,6 +27,7 @@ import {
   importMermaid,
   importSVG,
   insertIcon,
+  listTemplates,
   searchIconsTool,
   setBehaviour
 } from '#core/tools/create'
@@ -146,6 +148,8 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   createConnectorTool,
   importSVG,
   importMermaid,
+  listTemplates,
+  createFromTemplate,
   // Modify (advanced)
   setEffects,
   setFont,

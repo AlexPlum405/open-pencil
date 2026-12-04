@@ -591,5 +591,7 @@
   "uikitExtractAria": "从参考图提取变量令牌、主组件与实例页面",
   "uikitExtractPromptLabel": "从参考图反推组件化界面套件",
   "teamModeTrigger": "并发团队",
-  "teamModeAria": "开关多区域并发设计团队模式"
+  "teamModeAria": "开关多区域并发设计团队模式",
+  "aiSetupDetectedLocalTitle": "检测到本机已有配置",
+  "aiSetupDetectedLocalDescription": "一键导入本机环境变量密钥或正在运行的本地模型服务。"
 }

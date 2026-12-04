@@ -35,6 +35,8 @@ const defaultNames = new Set([
   'export_image',
   'list_pages',
   'create_page',
+  'list_templates',
+  'create_from_template',
   // Tools for one kind of document are on, and offered only while the chat's document is one.
   ...ALL_TOOLS.filter((tool) => tool.documentKinds).map((tool) => tool.name)
 ])

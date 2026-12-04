@@ -23,6 +23,7 @@ import { isTauri } from '@/app/tauri/env'
 import { applyOnboardingPlan } from './apply'
 import { existingOnboardingConnection, useOnboardingConnections } from './connections'
 import { currentOnboardingModels } from './current'
+import { useLocalAIDetection } from './detect'
 import {
   isOnboardingAccess,
   ONBOARDING_AGENTS,
@@ -102,9 +103,17 @@ export function useAIOnboarding({
   const { connection, ready, markKeySaved } = connections
   const signIn = useOnboardingSignIn(connections)
   const agents = useAgentSetup()
-  // Look for installed agents when they are offered and when they are about to be connected.
+  const localDetection = useLocalAIDetection({
+    answers,
+    updateConnection: connections.updateConnection
+  })
+
+  // Look for installed agents and local AI sources when they are offered.
   watch(step, (current) => {
-    if (current === 'access' || current === 'connect') void agents.refreshAgents()
+    if (current === 'access' || current === 'connect') {
+      void agents.refreshAgents()
+      localDetection.ensureLocalEnvironmentScanned()
+    }
   })
 
   /** What setup found of each agent on this computer, for the access step. */
@@ -207,6 +216,7 @@ export function useAIOnboarding({
     canContinue,
     plannedModel,
     detections,
+    ...localDetection,
     ...connections,
     ...signIn,
     ...agents,

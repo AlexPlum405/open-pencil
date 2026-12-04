@@ -12,6 +12,8 @@ import importCmd from './import'
 import info from './info'
 import libraries from './libraries'
 import lint from './lint'
+import mcp from './mcp'
+import newCmd from './new'
 import node from './node'
 import pages from './pages'
 import query from './query'
@@ -40,6 +42,8 @@ export const COMMANDS = {
   info,
   lint,
   libraries,
+  mcp,
+  new: newCmd,
   query,
   node,
   pages,

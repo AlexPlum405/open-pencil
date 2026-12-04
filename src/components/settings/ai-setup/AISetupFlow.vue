@@ -5,7 +5,12 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { designModelConnection } from '@/app/ai/models'
+import { modelProviderName } from '@/app/ai/models/provider-name'
 import type { AISetupEntry } from '@/app/ai/models/settings/onboarding/dialog'
+import type {
+  DetectedEnvProvider,
+  DetectedLocalServer
+} from '@/app/ai/models/settings/onboarding/detect'
 import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import { AI_SETUP_STEPS, useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
@@ -59,8 +64,27 @@ const {
   busy,
   saveResult,
   canContinue,
-  detections
+  detections,
+  localEnv
 } = onboarding
+const importedLocalKeys = ref<string[]>([])
+const hasDetectedLocalSources = computed(
+  () => localEnv.value.envProviders.length > 0 || localEnv.value.localServers.length > 0
+)
+
+async function importEnvProvider(item: DetectedEnvProvider): Promise<void> {
+  const ok = await onboarding.importDetectedEnvProvider(item)
+  if (ok && !importedLocalKeys.value.includes(item.envVar)) {
+    importedLocalKeys.value = [...importedLocalKeys.value, item.envVar]
+  }
+}
+
+function importLocalServer(server: DetectedLocalServer): void {
+  onboarding.importDetectedLocalServer(server)
+  if (!importedLocalKeys.value.includes(server.id)) {
+    importedLocalKeys.value = [...importedLocalKeys.value, server.id]
+  }
+}
 const { isRecommended } = roles
 const phase = ref<'welcome' | 'wizard' | 'saved'>(entry === 'welcome' ? 'welcome' : 'wizard')
 // The welcome opens before sign-in, and signing in to Cloud sets AI up while it shows.
@@ -162,6 +186,39 @@ async function finish(): Promise<void> {
 
       <template v-else-if="step === 'access'">
         <p :class="styles.help()">{{ ai.aiSetupAccessDescription }}</p>
+        <div
+          v-if="hasDetectedLocalSources"
+          class="flex flex-col gap-2 rounded-lg border border-border bg-panel p-3"
+          data-slot="detected-local-ai"
+        >
+          <div class="flex flex-col gap-0.5">
+            <span class="text-xs font-medium text-surface">{{ ai.aiSetupDetectedLocalTitle }}</span>
+            <span class="text-2xs text-muted">{{ ai.aiSetupDetectedLocalDescription }}</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <AppButton
+              v-for="item in localEnv.envProviders"
+              :key="item.envVar"
+              size="xs"
+              :variant="importedLocalKeys.includes(item.envVar) ? 'solid' : 'outline'"
+              :color="importedLocalKeys.includes(item.envVar) ? 'primary' : undefined"
+              @click="importEnvProvider(item)"
+            >
+              {{ modelProviderName(item.providerId) }} · {{ item.envVar }}
+            </AppButton>
+            <AppButton
+              v-for="server in localEnv.localServers"
+              :key="server.id"
+              size="xs"
+              :variant="importedLocalKeys.includes(server.id) ? 'solid' : 'outline'"
+              :color="importedLocalKeys.includes(server.id) ? 'primary' : undefined"
+              @click="importLocalServer(server)"
+            >
+              {{ server.name
+              }}{{ server.models.length > 0 ? ` (${server.models[0]})` : '' }}
+            </AppButton>
+          </div>
+        </div>
         <AISetupAccess
           v-model="answers.access"
           :agents-available="agentsAvailable"

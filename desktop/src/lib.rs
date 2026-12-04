@@ -152,6 +152,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            agents::env_detect::detect_local_ai_sources,
+            agents::env_detect::read_local_ai_env_key,
             agents::lookup::agent_lookup,
             agents::lookup::agent_workspace,
             host::host_start,

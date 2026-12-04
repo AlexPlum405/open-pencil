@@ -591,5 +591,7 @@
   "uikitExtractAria": "Extraer variables, componentes e instancias desde imágenes adjuntas",
   "uikitExtractPromptLabel": "Extraer kit UI modular desde la imagen de referencia",
   "teamModeTrigger": "Equipo",
-  "teamModeAria": "Activar o desactivar el modo de equipo paralelo para páginas complejas"
+  "teamModeAria": "Activar o desactivar el modo de equipo paralelo para páginas complejas",
+  "aiSetupDetectedLocalTitle": "Detectado en este equipo",
+  "aiSetupDetectedLocalDescription": "Importa una clave local o un servidor de modelos activo con un clic."
 }

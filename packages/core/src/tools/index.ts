@@ -90,6 +90,13 @@ export {
   type WebSearchResult
 } from './web-search'
 export { importMermaid, importSVG } from './create'
+export {
+  getStarterTemplate,
+  listStarterTemplates,
+  STARTER_TEMPLATES,
+  type StarterTemplate,
+  type StarterTemplateCategory
+} from '#core/templates'
 export { arrangeNodes } from './structure'
 export {
   checkStockPhotoKey,
