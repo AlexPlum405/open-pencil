@@ -3,6 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { paintPageBackground } from '#core/canvas/page/background'
 import {
+  byPainterOrder,
   type RenderChunk,
   type RenderChunkIndex,
   type RenderChunkPictureCache,
@@ -46,25 +47,28 @@ export function tileRegion(
   const cacheKey = regionCache ? tileKeyString(key) : ''
   const cached = regionCache?.get(cacheKey)
   if (cached) return cached
-  const bounds = tileWorldBounds(key)
-  const chunks = index.search(bounds)
-  const reach = chunks.reduce((farthest, chunk) => Math.max(farthest, chunk.backdropReach), 0)
-  let result: TileRegion
-  if (reach === 0) {
-    result = { bounds, margin: 0, chunks }
-  } else {
-    const margin = Math.min(MAX_BACKDROP_MARGIN, Math.ceil(reach * key.level))
-    const extra = margin / key.level
-    const region = {
-      minX: bounds.minX - extra,
-      minY: bounds.minY - extra,
-      maxX: bounds.maxX + extra,
-      maxY: bounds.maxY + extra
-    }
-    result = { bounds: region, margin, chunks: index.search(region) }
-  }
+  const region = unorderedTileRegion(index, key)
+  const result = { ...region, chunks: [...region.chunks].sort(byPainterOrder) }
   regionCache?.set(cacheKey, result)
   return result
+}
+
+function unorderedTileRegion(
+  index: RenderChunkIndex,
+  key: TileKey
+): { bounds: TileWorldBounds; margin: number; chunks: readonly RenderChunk[] } {
+  const bounds = tileWorldBounds(key)
+  const { chunks, backdropReach: reach } = index.searchUnordered(bounds)
+  if (reach === 0) return { bounds, margin: 0, chunks }
+  const margin = Math.min(MAX_BACKDROP_MARGIN, Math.ceil(reach * key.level))
+  const extra = margin / key.level
+  const region = {
+    minX: bounds.minX - extra,
+    minY: bounds.minY - extra,
+    maxX: bounds.maxX + extra,
+    maxY: bounds.maxY + extra
+  }
+  return { bounds: region, margin, chunks: index.searchUnordered(region).chunks }
 }
 
 export interface RenderedTile {

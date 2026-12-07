@@ -19,6 +19,7 @@ import CodePanel from './CodePanel.vue'
 import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignCheckPanel from './design-check/DesignCheckPanel.vue'
 import DesignPanel from './DesignPanel.vue'
+import MotionPanel from './motion/panel/MotionPanel.vue'
 import AnimatePanel from './slides/animate/AnimatePanel.vue'
 
 const propertiesTabs = tv(propertiesTabsTheme)
@@ -27,6 +28,7 @@ const { activeTab } = useAIChat()
 const panels = useMessages('panels')
 const checkMessages = useMessages('design-check')
 const slideMessages = useMessages('slides')
+const motionMessages = useMessages('panels/motion')
 const store = useEditorStore()
 
 const tabStyles = propertiesTabs()
@@ -43,6 +45,8 @@ const animates = computed(() => resolveEditorProfile(store.state).filmstrip)
 watchEffect(() => {
   if (!lints.value && activeTab.value === 'lint') activeTab.value = 'design'
   if (!animates.value && activeTab.value === 'animate') activeTab.value = 'design'
+  // A deck animates on its Animate tab, which takes Motion's place.
+  if (animates.value && activeTab.value === 'motion') activeTab.value = 'design'
 })
 
 /** Errors and warnings on the current page; suggestions do not earn an indicator. */
@@ -118,6 +122,16 @@ const sliderStyle = computed(() => {
             <span :class="tabStyles.label()">{{ panels.design }}</span>
           </TabsTrigger>
           <TabsTrigger
+            v-if="!animates"
+            value="motion"
+            data-test-id="properties-tab-motion"
+            :data-fallback="!sliderStyle || undefined"
+            :class="tabStyles.trigger()"
+          >
+            <icon-ph-diamond :class="tabStyles.icon()" aria-hidden="true" />
+            <span :class="tabStyles.label()">{{ motionMessages.motion }}</span>
+          </TabsTrigger>
+          <TabsTrigger
             v-if="animates"
             value="animate"
             data-test-id="properties-tab-animate"
@@ -175,6 +189,14 @@ const sliderStyle = computed(() => {
         :hidden="activeTab !== 'design'"
       >
         <DesignPanel />
+      </TabsContent>
+
+      <TabsContent
+        value="motion"
+        class="flex min-h-0 flex-1 flex-col"
+        :hidden="activeTab !== 'motion'"
+      >
+        <MotionPanel v-if="activeTab === 'motion'" />
       </TabsContent>
 
       <TabsContent

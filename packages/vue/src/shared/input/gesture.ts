@@ -11,12 +11,14 @@ import { PINCH_SCALE_EXPONENT } from '#vue/shared/input/wheel'
  * Zooms on WebKit pinch gestures, which WebKit reports as gesture events instead of Ctrl+wheel.
  * The Linux desktop app replays WebKitGTK's touchpad pinches as the same events. It listens on the canvas's container, so pinches over layers laid on the canvas, such as
  * Preview's live controls and comment pins, zoom it too; they can forward wheel events, but not
- * gestures.
+ * gestures. A pinch on a touch screen, which WebKit on iOS reports as touches too, is left to the
+ * touch handler that `touchPinching` reports.
  */
 export function setupGestureZoom(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
-  zoomSpeed: () => number = () => 1
+  zoomSpeed: () => number = () => 1,
+  touchPinching: () => boolean = () => false
 ) {
   const surface = computed(() => canvasRef.value?.parentElement ?? null)
   const { navigate, scheduleSettle, scheduleAfterPause } = useNavigationSettle(editor)
@@ -26,10 +28,11 @@ export function setupGestureZoom(
   let pendingGesture: { scale: number; sx: number; sy: number } | null = null
 
   function flushGesture() {
-    if (!pendingGesture) return
-    editor.setHoveredNode(null)
-    const { scale, sx, sy } = pendingGesture
+    const pending = pendingGesture
     pendingGesture = null
+    if (!pending || touchPinching()) return
+    editor.setHoveredNode(null)
+    const { scale, sx, sy } = pending
     editor.setZoomAroundPoint(
       gestureStartZoom * scale ** (PINCH_SCALE_EXPONENT * zoomSpeed()),
       sx,
@@ -48,6 +51,7 @@ export function setupGestureZoom(
     (e: Event) => {
       e.preventDefault()
       gestureStartZoom = editor.state.zoom
+      pendingGesture = null
       const rect = canvasRef.value?.getBoundingClientRect()
       gestureRect = rect ? { left: rect.left, top: rect.top } : null
       navigate('zoom', performance.now())
@@ -61,7 +65,7 @@ export function setupGestureZoom(
       e.preventDefault()
       const ge = e as GestureEvent
       const canvas = canvasRef.value
-      if (!canvas) return
+      if (!canvas || touchPinching()) return
       const rect = gestureRect ?? canvas.getBoundingClientRect()
       navigate('zoom', performance.now())
       pendingGesture = {

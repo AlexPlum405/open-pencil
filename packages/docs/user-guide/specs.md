@@ -8,6 +8,8 @@ description: Write design documentation on the canvas in Markdown, with real com
 
 A spec is a document that sits on the canvas next to the designs it describes. Its text is Markdown, and each block of it is a layer: headings, paragraphs, lists, quotes, code, and instances of your components.
 
+<GuideImage name="specs/spec" alt="A spec beside the Button component set: a heading, a paragraph showing two variables' values, a live Button instance, a to-do list, and the Theme collection as a table" />
+
 ## Add a Spec
 
 Press <Keys mac="D" other="D" />, then click where the spec should start. It opens with a heading ready to type over.
@@ -29,6 +31,8 @@ While you type, the keyboard moves between blocks as in a document:
 
 Type `/` at the start of a block, or after a space, to open a menu of blocks to insert: the block types, a divider, and the document's components. Keep typing to filter it, such as `/head` for headings or `/butt` for a Button component, then press <Keys mac="Enter" other="Enter" /> or click a row. A block left empty becomes the one you pick; otherwise the pick follows it. A divider or component is followed by a new paragraph to type into. <Keys mac="Esc" other="Esc" /> closes the menu and leaves the `/` as typed.
 
+<GuideImage name="specs/insert" alt="The / menu of a spec: Paragraph, three headings, bulleted, numbered, and to-do lists, Quote, and Code block" />
+
 Type shorthand at the start of a paragraph, followed by a space, to turn it into another block:
 
 | Type | To get |
@@ -49,7 +53,9 @@ Type ```` ``` ````, optionally with a language such as ```` ```ts ````, and pres
 
 ## Edit the Markdown
 
-Select the spec and click **Edit Markdown** in the Spec section of the Design panel. Change the text and click **Save**. Blocks that stay the same keep their layers, so comments and selections on them stay put.
+Select the spec and open the **Code** tab, or click **Edit Markdown** in the Spec section of the Design panel. The Code tab shows the spec's Markdown, highlighted, with its lines numbered, and the spec follows as you type. Blocks that stay the same keep their layers, so comments and selections on them stay put, and one undo takes back everything typed since the spec was selected. Type `::` for a block such as `::instance`, inside `component=""` for the document's components, or after a code fence for its language. When the spec changes on the canvas, from an agent, or from a collaborator, its Markdown in the Code tab follows. Typing that is still being applied is made again on top of such a change, so a collaborator's edit of another block is kept. The block around the cursor is outlined on the canvas, as an element of Design JSX is.
+
+<GuideImage name="specs/code" alt="The Code tab showing the selected spec's Markdown, with numbered lines, beside the spec on the canvas" />
 
 ## Show a Component
 
@@ -62,11 +68,34 @@ An instance block shows a real instance of a component in the document:
 
 `component` names the component or component set. Other attributes pick its variant and set its properties, as design JSX's `<Instance>` does. A block naming a component the document lacks shows its Markdown instead.
 
-The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. A change its props cannot describe, such as swapping an instance nested inside it that no instance swap property exposes, or a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
+The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. Swapping an instance nested inside it is written too, as an `Icon:component` override. A change its props cannot describe, such as a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
+
+## Show Variables
+
+A token shows a variable's value in the words of a block:
+
+```md
+Buttons use :token{name="color/primary"} on a :token{name="radius/md"} corner.
+```
+
+The spec shows the value in the mode it is in, a colour after a swatch, and shows it again whenever the variable changes, while its Markdown keeps naming the variable. Name a variable by its own name, or by its collection's name and its name, such as `Colors/color/primary`, where two variables share a name. A token whose variable is missing shows its name.
+
+A tokens block shows a whole collection as a table, one row per variable and one column per mode:
+
+```md
+::tokens{collection="Colors"}
+::
+```
+
+Type `/` and the name of a variable or collection to insert either. The Spec section of the Design panel lists the variables a spec shows; open one there to edit it in the Variables dialog.
 
 ## Share a Spec
 
-- **Copy Markdown** copies the spec's Markdown.
-- In the **Export** section, add an export and choose **MD** to save it as a `.md` file.
+- **Copy Markdown** in the Spec section, or **Copy/Paste as → Copy as Markdown** in the canvas menu, copies the spec's Markdown.
+- In the **Export** section, add an export and choose **MD** to save it as a `.md` file, or **Spec bundle** to save a `.spec.json` file that also holds the values of its tokens and images of its instances, which [`@open-pencil/comark`](https://www.npmjs.com/package/@open-pencil/comark) renders on a website built with VitePress, Nuxt Content, or Vue.
 
-Agents read and edit specs the same way, with the `get_spec` and `edit_spec` tools. See [MCP server](/developers/mcp-server#specs).
+Blocks copied from a Figma Spec paste onto the canvas as a spec of their Markdown, and a spec copied with **Copy as Markdown** pastes into a Figma Spec as its blocks.
+
+A comment pinned to a spec stays on the block it was left on as the blocks above it change, and on the spec if that block is removed.
+
+Agents place, read, and edit specs the same way, with the `create_spec`, `get_spec`, `edit_spec`, and `set_spec` tools. See [MCP server](/developers/mcp-server#specs).

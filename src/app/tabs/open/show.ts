@@ -1,7 +1,7 @@
 import { createEventHook } from '@vueuse/core'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { errorMessage } from '@open-pencil/std/errors'
+import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { nextShownFrame } from '@open-pencil/vue/shared/frame'
 
 import { applyImportedDocument } from '@/app/document/io/imported-document'
@@ -85,8 +85,9 @@ export const onTabDocumentReplaced = documentReplaced.on
 const documentShown = createEventHook<EditorStore>()
 
 /**
- * Hears a tab show a document it opened, once it is in, bound to where it is stored, and drawn,
- * so what checks a document on opening sees it as the person does.
+ * Hears a tab show a document it opened, once it is in, bound to where it is stored, and drawn
+ * or handed to a page switch that draws it, so what checks a document on opening sees it as the
+ * person does.
  */
 export const onTabDocumentShown = documentShown.on
 /**
@@ -106,15 +107,15 @@ export async function showImportedGraph(
   void documentReplaced.trigger(store)
   load?.signal.throwIfAborted()
   await prepare?.()
-  load?.signal.throwIfAborted()
-  // A document opens where it was left; a new one on its first page, fitted.
-  const remembered = rememberedDocumentView(store)
-  const firstPageId = store.graph.getPages()[0]?.id ?? store.graph.rootId
-  const pageId = remembered?.pageId ?? firstPageId
-  load?.update({ phase: 'populating-page', detail: store.graph.getNode(pageId)?.name ?? null })
-  // The view is placed before the first frame counts as shown, so the loader gives way to the
-  // page drawn where it opens rather than one that then moves and fills in.
   try {
+    load?.signal.throwIfAborted()
+    // A document opens where it was left; a new one on its first page, fitted.
+    const remembered = rememberedDocumentView(store)
+    const firstPageId = store.graph.getPages()[0]?.id ?? store.graph.rootId
+    const pageId = remembered?.pageId ?? firstPageId
+    load?.update({ phase: 'populating-page', detail: store.graph.getNode(pageId)?.name ?? null })
+    // The view is placed before the first frame counts as shown, so the loader gives way to the
+    // page drawn where it opens rather than one that then moves and fills in.
     await store.switchPage(pageId, {
       preparation: load,
       beforePresentation: async () => {
@@ -126,16 +127,11 @@ export async function showImportedGraph(
         }
       }
     })
+    load?.signal.throwIfAborted()
   } catch (error) {
-    // Once the graph is mounted and bound to this tab, clicking another page supersedes only the
-    // initial page preparation; keep the document open and let the user's chosen page switch run.
-    if (load?.signal.aborted && load.cancelReason === 'superseded') {
-      void documentShown.trigger(store)
-      return
-    }
-    throw error
+    // The document and its source are already in the tab. The new page switch now presents it.
+    if (load?.supersededBy !== 'page-switch' || !isAbortError(error)) throw error
   }
-  load?.signal.throwIfAborted()
   void documentShown.trigger(store)
 }
 

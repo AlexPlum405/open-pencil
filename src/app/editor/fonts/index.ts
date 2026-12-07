@@ -21,7 +21,12 @@ import {
   createTauriDownloadedFontCache,
   downloadedFontCacheSummary as tauriDownloadedFontCacheSummary
 } from '@/app/editor/fonts/cache'
-import { forgetSystemFaces, listSystemFonts, loadSystemFont } from '@/app/editor/fonts/system'
+import {
+  findSystemPostScriptFace,
+  forgetSystemFaces,
+  listSystemFonts,
+  loadSystemFont
+} from '@/app/editor/fonts/system'
 import { isTauri } from '@/app/tauri/env'
 import { createTauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
@@ -79,6 +84,7 @@ function configureTauriFontCache() {
   fontManager.setDownloadedFontCache(createTauriDownloadedFontCache())
   fontManager.setWebFontFetch(createTauriFetch({ timeoutMs: WEB_FONT_FETCH_TIMEOUT_MS }))
   fontManager.setHostFontLoader(loadSystemFont)
+  fontManager.setHostPostScriptLookup(findSystemPostScriptFace)
 }
 
 configureTauriFontCache()

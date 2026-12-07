@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
-import { renderTree } from '@open-pencil/core/design-jsx'
+import { renderJSX, renderTree } from '@open-pencil/core/design-jsx'
 import {
   createSpecNode,
+  parseSpecBlocks,
   readSpecMarkdown,
   renderSpecMarkdown,
-  replaceInMarkdown
+  replaceInMarkdown,
+  specBlockLines
 } from '@open-pencil/core/specs'
 import { Component, Rectangle } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -225,6 +227,35 @@ describe('a spec draws its Markdown as one layer per block', () => {
     expect(graph.getChildren(node.id)[0].width).toBe(80)
   })
 
+  test('an ::instance block writes a nested instance swapped to another component', async () => {
+    const graph = makeSceneGraph()
+    await renderJSX(
+      graph,
+      `<Component name="Star" w={4} h={4} />
+       <Component name="Heart" w={6} h={6} />
+       <Component name="Card" w={40} h={20}><Instance name="Icon" of="Star" /></Component>`
+    )
+    const { node } = await spec('::instance{component="Card"}\n::\n', graph)
+    const [instance] = graph.getChildren(node.id)
+    const heart = [...graph.getAllNodes()].find((item) => item.name === 'Heart')
+    if (!heart) throw new Error('Missing Heart')
+    graph.swapInstanceComponent(graph.getChildren(instance.id)[0].id, heart.id)
+    const markdown = await readSpecMarkdown(graph, node)
+    expect(markdown).toContain('Icon:component: Heart')
+
+    const again = await spec(markdown, graph)
+    const icon = graph.getChildren(graph.getChildren(again.node.id)[0].id)[0]
+    expect(graph.getNode(icon.componentId ?? '')?.name).toBe('Heart')
+  })
+
+  test('a changed code or prose block keeps its layer, so what follows the layer follows it', async () => {
+    const { graph, node } = await spec('# Title\n\n```\na\n```\n')
+    const before = graph.getChildren(node.id).map((layer) => layer.id)
+    await renderSpecMarkdown(graph, node.id, '# Renamed\n\n```\nb\n```\n')
+    expect(graph.getChildren(node.id).map((layer) => layer.id)).toEqual(before)
+    expect(await readSpecMarkdown(graph, node)).toBe('# Renamed\n\n```\nb\n```\n')
+  })
+
   test('an ::instance block naming no component shows its Markdown', async () => {
     const { graph, node } = await spec('::instance{component="Missing"}\n::\n')
     const [layer] = graph.getChildren(node.id)
@@ -242,5 +273,19 @@ describe('replacing text in a spec’s Markdown', () => {
   test('refuses text that is missing or occurs more than once', () => {
     expect(() => replaceInMarkdown('a a', 'b', 'c')).toThrow('not in the spec')
     expect(() => replaceInMarkdown('a a', 'a', 'c')).toThrow('more than once')
+  })
+})
+
+describe('the lines of a spec block', () => {
+  test('pair with the blocks a spec draws, from first line to last with words', async () => {
+    const markdown =
+      '# Title\n\nWords\non two lines\n\n::instance{component="Badge"}\n::\n\n\n- one\n- two\n'
+    expect(await specBlockLines(markdown)).toEqual([
+      { firstLine: 0, lastLine: 0 },
+      { firstLine: 2, lastLine: 3 },
+      { firstLine: 5, lastLine: 6 },
+      { firstLine: 9, lastLine: 10 }
+    ])
+    expect((await parseSpecBlocks(markdown)).length).toBe(4)
   })
 })

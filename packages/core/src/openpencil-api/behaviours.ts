@@ -4,13 +4,19 @@ import {
   behaviourOwner,
   behaviourToSpec,
   emptyBehaviour,
+  LISTING_PARTS,
+  listingPlace,
+  listingTwins,
   missingBindings,
   readBehaviour,
+  recommendedBindings,
   withBehaviour,
+  withListingPart,
   type Behaviour,
   type BehaviourKind,
   type BehaviourNumberSettings,
-  type BehaviourSpec
+  type BehaviourSpec,
+  type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
 import { createSlotProperty, slotOwner, slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -96,6 +102,14 @@ export class BehaviourHandle {
     return missingBindings(this.graph, this.owner, this.stored)
   }
 
+  /**
+   * Optional parts still unbound that the control is better with, by id: a dialog's title, which
+   * names it to assistive technology. They never keep the behaviour from being complete.
+   */
+  get recommended(): string[] {
+    return recommendedBindings(this.graph, this.owner, this.stored)
+  }
+
   /** The variant property that draws interaction states, by name, or null for none. */
   get states(): string | null {
     const states = this.spec.states
@@ -157,7 +171,7 @@ export class BehaviourHandle {
   }
 
   toJSON() {
-    return { id: this.id, ...this.spec, missing: this.missing }
+    return { id: this.id, ...this.spec, missing: this.missing, recommended: this.recommended }
   }
 }
 
@@ -181,4 +195,42 @@ export function setBehaviour(
     typeof spec === 'string' ? emptyBehaviour(spec) : behaviourFromSpec(graph, owner, spec)
   graph.updateNode(owner.id, { pluginData: withBehaviour(owner, behaviour) })
   return new BehaviourHandle(graph, owner.id)
+}
+
+/** What a layer can be in its menu's or select's listing: an item, or a group, label, or separator. */
+export const LISTING_ROLES = ['item', ...LISTING_PARTS] as const
+
+export type ListingRole = ListingPart | 'item'
+
+/** The listing a layer of a main component is an entry of; scripts get an error naming why not. */
+function placeOf(graph: SceneGraph, ref: NodeRef) {
+  const node = nodeOf(graph, ref)
+  const place = listingPlace(graph, node)
+  if (!place)
+    throw new Error(
+      `${node.name} is not in a listing: it must be a child of the slot a dropdown menu or ` +
+        'select lists its items in, or of a group there, inside the main component'
+    )
+  return { node, place }
+}
+
+/** What a layer is in its menu's or select's listing. */
+export function getListingRole(graph: SceneGraph, ref: NodeRef): ListingRole {
+  return placeOf(graph, ref).place.part
+}
+
+/**
+ * Make a layer of a menu's or select's listing an item, group, label, or separator, with the same
+ * layer in the set's other variants.
+ */
+export function setListingRole(graph: SceneGraph, ref: NodeRef, role: ListingRole): void {
+  // Scripts are untyped, so a role is checked before it is stored.
+  if (!LISTING_ROLES.includes(role))
+    throw new Error(`Unknown listing role ${String(role)}: use ${LISTING_ROLES.join(', ')}`)
+  const { node } = placeOf(graph, ref)
+  // The same layer in the set's other variants is the same entry.
+  for (const layer of listingTwins(graph, node))
+    graph.updateNode(layer.id, {
+      pluginData: withListingPart(layer, role === 'item' ? undefined : role)
+    })
 }
