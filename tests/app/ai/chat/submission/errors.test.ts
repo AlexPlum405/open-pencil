@@ -38,7 +38,8 @@ describe('reportSubmissionError', () => {
     reportSubmissionError(options, new Error('other'))
     expect(reports).toEqual([
       { message: 'Cloud AI unavailable', label: 'Open settings' },
-      { message: 'Request failed', label: undefined }
+      // The detail of the failure follows the message, which says what to do about it.
+      { message: 'Request failed: other', label: undefined }
     ])
     expect(opened).toBe(1)
   })

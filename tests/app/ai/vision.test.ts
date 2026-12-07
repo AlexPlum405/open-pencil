@@ -70,7 +70,9 @@ describe('isolated visual inspection', () => {
       providerOptions?: unknown
       messages: Array<{ content: Array<{ type: string; data?: Uint8Array }> }>
     }
-    expect(request.maxOutputTokens).toBe(1200)
+    // The model thinks here, so it keeps the profile's limit to think and answer in; the 1,200
+    // token budget bounds an answer alone.
+    expect(request.maxOutputTokens).toBe(8000)
     expect(request.providerOptions).toEqual({ openrouter: { reasoning: { effort: 'low' } } })
     expect(request.messages[0]?.content[1]?.type).toBe('file')
     expect(request.messages[0]?.content[1]?.data).toEqual(new Uint8Array([1, 2, 3]))
