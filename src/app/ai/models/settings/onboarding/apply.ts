@@ -1,6 +1,5 @@
-import { AI_PROVIDERS } from '@open-pencil/core/constants'
-
 import { profileModelID } from '@/app/ai/models/language-model'
+import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/app/ai/models/schema'
 import type {
   AIModelConnection,
   AIModelProfile,
@@ -16,7 +15,6 @@ import {
   type PlannedModel
 } from './plan'
 
-const DEFAULT_MAX_OUTPUT_TOKENS = 16_384
 /** The profile a fresh install starts with before anything is configured. */
 const PLACEHOLDER_PROFILE_ID = 'model-default'
 
@@ -31,19 +29,14 @@ export interface ApplyOnboardingInput {
   /** The final model for every role; a `null` design keeps the current design model. */
   plan: OnboardingPlan
   details: Partial<Record<OnboardingAccess, OnboardingConnectionDetails>>
+  /** The window setup gives each model it creates. */
+  contextWindow?: number
   createId: () => string
 }
-
 export interface ApplyOnboardingResult {
   settings: AIModelSettings
   /** Connection used for each planned provider, so the caller can store its API key. */
   connectionIds: Partial<Record<OnboardingAccess, string>>
-}
-
-function recommendedMaxOutputTokens(providerID: string, modelID: string): number {
-  const provider = AI_PROVIDERS.find((definition) => definition.id === providerID)
-  const model = provider?.models.find((candidate) => candidate.id === modelID)
-  return model?.recommendedMaxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS
 }
 
 function isPlaceholder(settings: AIModelSettings, profile: AIModelProfile): boolean {
@@ -94,6 +87,7 @@ export function applyOnboardingPlan({
   settings: current,
   plan,
   details,
+  contextWindow,
   createId
 }: ApplyOnboardingInput): ApplyOnboardingResult {
   const settings = structuredClone(current)
@@ -144,7 +138,8 @@ export function applyOnboardingPlan({
       connectionId: connection.id,
       modelID: model.modelID,
       customModelID,
-      maxOutputTokens: recommendedMaxOutputTokens(model.providerID, model.modelID),
+      maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
+      contextWindow,
       thinkingLevel: 'default',
       capabilities: [...model.capabilities]
     }

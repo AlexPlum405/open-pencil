@@ -3,7 +3,13 @@ import { describe, expect, test } from 'bun:test'
 import type { ModelMessage, UIMessage } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
-import { autoCompactAt, contextTokensSinceCompaction } from '@/app/ai/chat/compaction/limits'
+import { asDouble } from '@open-pencil/test-support/doubles'
+
+import {
+  autoCompactAt,
+  contextLimitsOf,
+  contextTokensSinceCompaction
+} from '@/app/ai/chat/compaction/limits'
 import {
   agentCompactionMessage,
   compactionMessage,
@@ -12,6 +18,7 @@ import {
 } from '@/app/ai/chat/compaction/marker'
 import { summarizeConversation, summarySource } from '@/app/ai/chat/compaction/summarize'
 import { withMetadata } from '@/app/ai/chat/metadata'
+import type { ResolvedAIModelRole } from '@/app/ai/models/types'
 
 import { MOCK_USAGE } from '#tests/helpers/chat/usage'
 
@@ -24,6 +31,33 @@ function reply(id: string, contextTokens: number): UIMessage {
     usage: { contextTokens, inputTokens: contextTokens, outputTokens: 10, cacheReadTokens: null }
   })
 }
+
+describe('the limits a conversation compacts within', () => {
+  /** A role on the given provider, with the limits its profile saves. */
+  function role(
+    providerID: string,
+    profile: { maxOutputTokens: number; contextWindow?: number }
+  ): Pick<ResolvedAIModelRole, 'connection' | 'profile'> {
+    return asDouble<Pick<ResolvedAIModelRole, 'connection' | 'profile'>>({
+      connection: { providerID },
+      profile
+    })
+  }
+
+  test('are none when the profile names no window, so the chat cannot compact ahead of a refusal', async () => {
+    expect(await contextLimitsOf(role('anthropic', { maxOutputTokens: 32_000 }))).toBeNull()
+  })
+
+  test('are the window the profile names, once it names one', async () => {
+    expect(
+      await contextLimitsOf(role('anthropic', { maxOutputTokens: 32_000, contextWindow: 200_000 }))
+    ).toEqual({ contextWindow: 200_000, maxOutputTokens: 32_000 })
+  })
+
+  test('are an agent’s own, which the chat does not size', async () => {
+    expect(await contextLimitsOf(role('acp:claude-code', { maxOutputTokens: 32_000 }))).toBeNull()
+  })
+})
 
 describe('compaction', () => {
   test('the model reads the latest summary and what followed it', () => {

@@ -49,6 +49,13 @@ export function modelProfileSchema(
         context.providerKind === 'cloud'
           ? requiredSetting(messages.requiredField)
           : v.optional(v.string()),
+      // Shown for the API and Cloud profiles; an agent and the Pi companion keep their own context.
+      contextWindow:
+        context.intent === 'save' &&
+        context.providerKind !== 'acp' &&
+        context.providerKind !== 'harness'
+          ? requiredSetting(messages.requiredField)
+          : v.string(),
       tools: v.boolean()
     }),
     v.forward(

@@ -61,6 +61,11 @@ export type AIModelProfile = {
   modelID: string
   customModelID: string
   maxOutputTokens: number
+  /**
+   * The window the person sets, which the editor requires for an API or Cloud model. An agent
+   * and the Pi companion keep their own context; an older profile may name none.
+   */
+  contextWindow?: number
   thinkingLevel: ThinkingLevel
   /** Optional per-model subset of allowed thinking levels; omitted uses all levels. */
   thinkingLevels?: ThinkingLevel[]
@@ -100,6 +105,8 @@ export type AIModelProfileDraft = {
   customAPIType: 'completions' | 'responses'
   cloudWorkspaceId?: string
   maxOutputTokens: number
+  /** Empty until the person sets it; the editor requires one to save. */
+  contextWindow?: number
   thinkingLevel: ThinkingLevel
   /** Empty means all thinking levels are offered; non-empty restricts the model to that subset. */
   thinkingLevels: ThinkingLevel[]

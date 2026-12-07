@@ -2,12 +2,8 @@ import { uniq } from 'es-toolkit'
 
 import type { AIProviderID } from '@open-pencil/core/constants'
 
-import {
-  aiModelSettings,
-  createConnectionId,
-  createModelId,
-  DEFAULT_MAX_OUTPUT_TOKENS
-} from './store'
+import { DEFAULT_MAX_OUTPUT_TOKENS } from './schema'
+import { aiModelSettings, createConnectionId, createModelId } from './store'
 import type {
   AIModelAssignments,
   AIModelCapability,
@@ -16,8 +12,16 @@ import type {
   OptionalAIModelRole
 } from './types'
 
-/** A model a role is set up with: its ID, the name it shows under, and what it can do. */
-export type RoleModelChoice = { modelID: string; name: string; capabilities: AIModelCapability[] }
+/**
+ * A model a role is set up with: its ID, the name it shows under, and what it can do. The window
+ * is the one the service's catalog gives the model, when it names it.
+ */
+export type RoleModelChoice = {
+  modelID: string
+  name: string
+  contextWindow?: number
+  capabilities: AIModelCapability[]
+}
 
 /**
  * Replaces the models with one connection to `providerID`, paid for by `cloudWorkspaceId` when it
@@ -42,6 +46,7 @@ export function setUpRoleModels(
       modelID: choice.modelID,
       customModelID: '',
       maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
+      ...(choice.contextWindow === undefined ? {} : { contextWindow: choice.contextWindow }),
       thinkingLevel: 'default',
       capabilities: uniq(choice.capabilities)
     }

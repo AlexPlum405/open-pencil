@@ -52,12 +52,14 @@ function text(value: DiagnosticValue | undefined): string | null {
   return value === undefined || value === null || value === '' ? null : String(value)
 }
 
-/** `errorName: message`, or whichever of the two was recorded. */
+/** `errorName (status): message`, or whichever of them was recorded. */
 function errorDetail(attributes: DiagnosticAttributes): string | null {
   const name = text(attributes.errorName)
+  const status = text(attributes.statusCode)
   const message = text(attributes.message)
-  if (name && message) return `${name}: ${message}`
-  return message ?? name ?? text(attributes.errorCode)
+  const label = name && status ? `${name} (${status})` : name
+  if (label && message) return `${label}: ${message}`
+  return message ?? label ?? text(attributes.errorCode)
 }
 
 type Description = [label: string, detail: string | null]

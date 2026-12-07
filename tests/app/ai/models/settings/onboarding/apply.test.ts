@@ -59,6 +59,7 @@ function apply(
       current: currentOnboardingModels(settings)
     }),
     details,
+    contextWindow: 200_000,
     createId: sequentialIds()
   })
 }
@@ -103,6 +104,15 @@ describe('applyOnboardingPlan', () => {
       spending: 'existing'
     })
     expect(parseAIModelSettings(settings)).toEqual(settings)
+  })
+
+  test('gives every model it creates the window setup collected', () => {
+    const { settings } = apply(freshInstall(), {
+      goals: ['design', 'vision'],
+      access: ['openrouter'],
+      spending: 'existing'
+    })
+    expect(settings.models.map((model) => model.contextWindow)).toEqual([200_000, 200_000, 200_000])
   })
 
   test('lets review and fast work follow an agent that takes the design role', () => {

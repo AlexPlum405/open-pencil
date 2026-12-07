@@ -57,6 +57,7 @@ export class ChatHarness {
     await this.page.locator('[data-model-id]').first().click()
     await this.page.getByTestId('settings-model-provider').click()
     await this.page.getByRole('option', { name: 'OpenRouter' }).click()
+    await this.page.getByLabel('Context window', { exact: true }).fill('200000')
     await this.page.getByLabel('Name').fill('Claude Sonnet')
     await this.apiKeyInput.fill(apiKey)
     await this.page.getByRole('button', { name: 'Save model' }).click()

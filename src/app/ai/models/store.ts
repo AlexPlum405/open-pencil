@@ -14,11 +14,21 @@ import type { AgentChoices } from '@/app/ai/agents/acp/options'
 import { agentCapabilities, isAgentProvider } from '@/app/ai/models/agent'
 import { profileModelID } from '@/app/ai/models/language-model'
 import {
+  contextWindowSchema,
+  DEFAULT_MAX_OUTPUT_TOKENS,
+  maxOutputTokensSchema,
+  normalizedContextWindow,
+  normalizedMaxOutputTokens
+} from '@/app/ai/models/schema'
+import {
   readAIModelSettingsStorage,
   readLegacyAIModelStorage,
   writeAIModelSettingsStorage
 } from '@/app/ai/models/storage'
-import { normalizeCustomThinkingLevels, normalizeThinkingLevelLabels } from '@/app/ai/models/thinking'
+import {
+  normalizeCustomThinkingLevels,
+  normalizeThinkingLevelLabels
+} from '@/app/ai/models/thinking'
 import {
   HARNESS_PERMISSION_MODES,
   type AIModelCapability,
@@ -36,7 +46,6 @@ import {
 
 const LEGACY_CONNECTION_ID = 'connection-default'
 const LEGACY_MODEL_ID: AIModelProfileId = 'model-default'
-export const DEFAULT_MAX_OUTPUT_TOKENS = 16_384
 
 function isProviderID(value: unknown): value is AIProviderID {
   return (
@@ -72,19 +81,6 @@ function migrateThinkingLevel(stored: {
   return v.is(thinkingLevelSchema, normalized) ? normalized : 'default'
 }
 
-const maxOutputTokensSchema = v.fallback(
-  v.pipe(
-    v.number(),
-    v.finite(),
-    v.transform((tokens) => Math.min(128_000, Math.max(1024, Math.round(tokens))))
-  ),
-  DEFAULT_MAX_OUTPUT_TOKENS
-)
-
-function normalizedMaxOutputTokens(value: unknown): number {
-  return v.parse(maxOutputTokensSchema, value)
-}
-
 const capabilitySchema = v.picklist(['tools', 'vision'])
 
 /** An ACP agent's own value for one of its options; an empty one keeps the agent's. */
@@ -102,6 +98,7 @@ const profileSchema = v.object({
   modelID: v.fallback(v.string(), ''),
   customModelID: v.fallback(v.string(), ''),
   maxOutputTokens: maxOutputTokensSchema,
+  contextWindow: v.fallback(v.optional(contextWindowSchema), undefined),
   thinkingLevel: v.optional(v.unknown()),
   thinkingLevels: v.fallback(
     v.optional(
@@ -379,6 +376,7 @@ function draftForProfile(
     customAPIType: connection.customAPIType,
     cloudWorkspaceId: connection.cloudWorkspaceId,
     maxOutputTokens: profile.maxOutputTokens,
+    contextWindow: profile.contextWindow,
     thinkingLevel: profile.thinkingLevel,
     thinkingLevels: profile.thinkingLevels ? [...profile.thinkingLevels] : [],
     thinkingLevelLabels: profile.thinkingLevelLabels ? { ...profile.thinkingLevelLabels } : {},
@@ -402,6 +400,7 @@ function newProfileDraft(connection: AIModelConnection | null): AIModelProfileDr
     customAPIType: connection?.customAPIType ?? 'completions',
     cloudWorkspaceId: connection?.cloudWorkspaceId,
     maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
+    contextWindow: undefined,
     thinkingLevel: 'default',
     thinkingLevels: [],
     thinkingLevelLabels: {},
@@ -451,6 +450,7 @@ export function saveModelProfileDraft(draft: AIModelProfileDraft): AIModelProfil
     modelID: draft.modelID.trim() || provider?.defaultModel || '',
     customModelID: draft.customModelID.trim(),
     maxOutputTokens: normalizedMaxOutputTokens(draft.maxOutputTokens),
+    contextWindow: normalizedContextWindow(draft.contextWindow),
     thinkingLevel: draft.thinkingLevel,
     thinkingLevels: normalizeCustomThinkingLevels(draft.thinkingLevels),
     thinkingLevelLabels: normalizeThinkingLevelLabels(draft.thinkingLevelLabels),

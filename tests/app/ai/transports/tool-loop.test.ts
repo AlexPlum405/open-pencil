@@ -429,7 +429,7 @@ test('Stop ends a reply whose context-limit lookup has not answered', async () =
   }
 })
 
-test('a reply cut off at the output limit continues, twice at most, with a split-it-up message', async () => {
+test('a reply cut off at the output limit continues, four times at most, with a split-it-up message', async () => {
   const store = createEditorStore()
   try {
     let calls = 0
@@ -464,10 +464,11 @@ test('a reply cut off at the output limit continues, twice at most, with a split
       thinkingLevel: () => 'default'
     })
     await send(transport)
-    // The first two cut-offs ask for a smaller continuation; the third has no allowance left.
-    expect(calls).toBe(3)
-    expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain('output token limit')
-    expect(JSON.stringify(model.doStreamCalls[2]?.prompt)).toContain('output token limit')
+    // The first four cut-offs ask for a smaller continuation; the fifth has no allowance left.
+    expect(calls).toBe(5)
+    for (const call of model.doStreamCalls.slice(1)) {
+      expect(JSON.stringify(call.prompt)).toContain('output token limit')
+    }
     expect(currentRun(store).active).toBe(false)
   } finally {
     store.dispose()

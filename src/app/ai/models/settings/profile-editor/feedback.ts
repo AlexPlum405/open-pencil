@@ -24,6 +24,7 @@ export function useModelProfileFeedback(
     baseURL: profile.draft.customBaseURL,
     credential: Boolean(keyInput.value.trim() || profile.hasExistingKey.value),
     cloudWorkspace: profile.draft.cloudWorkspaceId ?? '',
+    contextWindow: String(profile.draft.contextWindow ?? ''),
     tools: (profile.knownModel.value
       ? profile.knownCapabilities.value
       : profile.draft.capabilities

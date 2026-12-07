@@ -4,23 +4,25 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { designModelConnection } from '@/app/ai/models'
+import { CONTEXT_WINDOW_MAX, CONTEXT_WINDOW_MIN, designModelConnection } from '@/app/ai/models'
 import { modelProviderName } from '@/app/ai/models/provider-name'
-import type { AISetupEntry } from '@/app/ai/models/settings/onboarding/dialog'
 import type {
   DetectedCLIConfig,
   DetectedEnvProvider,
   DetectedLocalServer
 } from '@/app/ai/models/settings/onboarding/detect'
+import type { AISetupEntry } from '@/app/ai/models/settings/onboarding/dialog'
 import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import { AI_SETUP_STEPS, useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
 import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
 import { isTauri } from '@/app/tauri/env'
 import SettingsSaveFeedback from '@/components/settings/layout/SettingsSaveFeedback.vue'
+import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogBody, AppDialogFooter, AppDialogHeader } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
+import AppInput from '@/components/ui/input/AppInput.vue'
 import AppCheckboxCard from '@/components/ui/toggle/AppCheckboxCard.vue'
 import theme from '@/theme/settings/ai-setup/flow'
 
@@ -65,6 +67,9 @@ const {
   busy,
   saveResult,
   canContinue,
+  contextWindow,
+  contextWindowValue,
+  needsContextWindow,
   detections,
   localEnv
 } = onboarding
@@ -247,8 +252,7 @@ async function finish(): Promise<void> {
               :color="importedLocalKeys.includes(server.id) ? 'primary' : undefined"
               @click="importLocalServer(server)"
             >
-              {{ server.name
-              }}{{ server.models.length > 0 ? ` (${server.models[0]})` : '' }}
+              {{ server.name }}{{ server.models.length > 0 ? ` (${server.models[0]})` : '' }}
             </AppButton>
           </div>
         </div>
@@ -327,6 +331,23 @@ async function finish(): Promise<void> {
           @choose="roles.choose"
           @use-recommended="roles.useRecommended"
         />
+        <ProviderSettingsField
+          v-if="needsContextWindow"
+          v-slot="{ control }"
+          :label="ai.contextWindow"
+          :hint="ai.contextWindowHint"
+        >
+          <AppInput
+            v-bind="control"
+            v-model="contextWindow"
+            type="number"
+            :min="CONTEXT_WINDOW_MIN"
+            :max="CONTEXT_WINDOW_MAX"
+            :step="1024"
+            :aria-label="ai.contextWindow"
+            class="w-40 self-start"
+          />
+        </ProviderSettingsField>
         <AISetupSkills v-if="agentsAvailable" ref="skills" />
         <SettingsSaveFeedback
           :result="saveResult"
@@ -359,7 +380,7 @@ async function finish(): Promise<void> {
         v-if="step === 'review'"
         color="primary"
         variant="solid"
-        :disabled="busy"
+        :disabled="busy || (needsContextWindow && !contextWindowValue)"
         @click="finish"
       >
         {{ ai.aiSetupFinish }}

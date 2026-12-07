@@ -1,4 +1,5 @@
 export * from './runtime'
+export * from './schema'
 export * from './setup'
 export * from './store'
 export * from './types'

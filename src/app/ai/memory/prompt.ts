@@ -79,7 +79,7 @@ export function buildExploreModeContext(
     'Rules:',
     `- Create ${config.count} separate top-level root frames using the exact "[Option A]".."[Option ${slots[slots.length - 1]?.letter ?? 'C'}]" name prefixes and non-overlapping coordinates below.`,
     '- Keep each variation complete, coherent, and clearly differentiated in layout structure, typography weight/hierarchy, or surface treatment—not trivial color swaps.',
-    '- After rendering all options, call viewport_zoom_to_fit so the user sees every option side by side, and summarize the key trade-off of each option in 1 short bullet.',
+    '- After rendering all options, call zoom_to_fit with the ids of every option root frame so the user sees them side by side, and summarize the key trade-off of each option in 1 short bullet.',
     'Placement & directions:',
     slotLines
   ].join('\n')

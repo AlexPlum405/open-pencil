@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, test } from 'bun:test'
 
 import { diagnostics } from '@/app/diagnostics'
-import { recordToolCompleted } from '@/app/diagnostics/events/ai'
+import { recordChatFailed, recordToolCompleted } from '@/app/diagnostics/events/ai'
 
 const run = { tool: 'render', durationMs: 12, mutates: true }
 
@@ -38,4 +38,19 @@ test('a tool that succeeded is info', async () => {
   const [event] = await diagnostics.list()
   expect(event.level).toBe('info')
   expect(event.attributes.errorName).toBeUndefined()
+})
+
+test('a failed chat keeps what the provider answered with, which its name cannot tell', async () => {
+  recordChatFailed(
+    { errorName: 'AI_APICallError', statusCode: 429, retryable: true, message: null },
+    {}
+  )
+
+  const [event] = await diagnostics.list()
+  expect(event.level).toBe('error')
+  expect(event.attributes).toMatchObject({
+    errorName: 'AI_APICallError',
+    statusCode: 429,
+    retryable: true
+  })
 })

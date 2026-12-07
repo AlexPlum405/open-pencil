@@ -44,7 +44,6 @@ export function useProfileModelSelection(
   const CUSTOM_MODEL_VALUE = '__custom__'
   /** An agent profile that names no model, which leaves the choice to the agent. */
   const AGENT_DEFAULT_VALUE = '__agent__'
-  const DEFAULT_MAX_OUTPUT_TOKENS = 16384
   const customModelSelected = ref(
     Boolean(draft.customModelID.trim()) || providerKind(draft.providerID) === 'harness'
   )
@@ -157,9 +156,6 @@ export function useProfileModelSelection(
   const knownCapabilities = computed<AIModelCapability[]>(() => [
     ...(knownModel.value?.capabilities ?? ['tools'])
   ])
-  const outputTokenRecommendation = computed(
-    () => knownModel.value?.recommendedMaxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS
-  )
   const modelDisplayName = computed(() => {
     const modelId = profileModelID(draft)
     return availableModels.value.find((model) => model.id === modelId)?.name || modelId
@@ -218,7 +214,16 @@ export function useProfileModelSelection(
     if (!knownModel.value) return
 
     draft.capabilities = [...knownCapabilities.value]
-    draft.maxOutputTokens = outputTokenRecommendation.value
+  }
+
+  /** The limit the person typed, which a catalog read and a save both keep. */
+  function setMaxOutputTokens(tokens: number): void {
+    draft.maxOutputTokens = tokens
+  }
+
+  /** The window the person typed, or none for the default. */
+  function setContextWindow(tokens: number | undefined): void {
+    draft.contextWindow = tokens
   }
 
   function updateProvider(providerID: AIProviderID): void {
@@ -295,7 +300,8 @@ export function useProfileModelSelection(
     selectedModelValue,
     knownModel,
     knownCapabilities,
-    outputTokenRecommendation,
+    setMaxOutputTokens,
+    setContextWindow,
     modelDisplayName,
     toolsEnabled,
     visionEnabled,

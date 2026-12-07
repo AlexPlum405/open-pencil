@@ -17,6 +17,7 @@ test('model Save and Test explain missing fields and focus the first error', asy
   const editor = page.getByTestId('settings-model-editor')
   const name = editor.getByRole('textbox', { name: 'Name', exact: true })
   const save = page.getByRole('button', { name: 'Save model', exact: true })
+  await editor.getByLabel('Context window', { exact: true }).fill('200000')
   await expect(editor.locator('[aria-invalid="true"]')).toHaveCount(0)
   await name.fill('')
   await name.press('Tab')
@@ -46,6 +47,25 @@ test('model Save and Test explain missing fields and focus the first error', asy
   await expect(testConnection).toBeEnabled()
   await testConnection.click()
   await expect(editor.locator('[aria-invalid="true"]').first()).toBeFocused()
+})
+
+test('saving a model asks for its context window', async ({ page }) => {
+  await openSettings(page)
+  await page.getByTestId('settings-section-ai').click()
+  await page.getByTestId('settings-add-model').click()
+  await page.locator('[data-provider="openrouter"]').click()
+  const editor = page.getByTestId('settings-model-editor')
+  const contextWindow = editor.getByLabel('Context window', { exact: true })
+  const save = page.getByRole('button', { name: 'Save model', exact: true })
+  await expect(contextWindow).toHaveAttribute('aria-invalid', 'false')
+  await save.click()
+  await expect(contextWindow).toHaveAttribute('aria-invalid', 'true')
+  await expect(contextWindow).toHaveAccessibleDescription(/^This field is required\./)
+  // The model is not saved, so the editor stays open.
+  await expect(editor).toBeVisible()
+  await contextWindow.fill('200000')
+  await contextWindow.press('Tab')
+  await expect(contextWindow).toHaveAttribute('aria-invalid', 'false')
 })
 
 test('storage validates preferences and test credentials without saving', async ({ page }) => {
@@ -194,6 +214,7 @@ test('a partial model save is explained and retry does not duplicate the profile
   await page.getByTestId('settings-section-ai').click()
   await page.getByTestId('settings-add-model').click()
   await page.locator('[data-provider="google"]').click()
+  await page.getByLabel('Context window', { exact: true }).fill('200000')
   await page.getByLabel('Name', { exact: true }).fill('Partial model')
   await page.getByLabel('Model ID', { exact: true }).click()
   await page.getByRole('option').first().click()

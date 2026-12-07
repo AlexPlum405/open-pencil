@@ -24,8 +24,8 @@ export function catalogRoleModels(catalog: ServiceCatalog): RoleModels {
 function choice(catalog: ServiceCatalog, modelID: string | null): RoleModelChoice | null {
   const model = catalog.models.find((candidate) => candidate.id === modelID)
   if (!model) return null
-  const { id, name, capabilities } = cloudCatalogModel(model)
-  return { modelID: id, name, capabilities }
+  const { id, name, contextWindow, capabilities } = cloudCatalogModel(model)
+  return { modelID: id, name, contextWindow, capabilities }
 }
 
 /** How long setup waits for each request before counting the try as failed and retrying. */

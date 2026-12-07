@@ -30,7 +30,7 @@ export function appendActiveDesignContext(text: string, editor: EditorStore): st
     editor.graph,
     editor.state.currentPageId
   )
-  const teamBlock = buildTeamModeContext()
+  const teamBlock = buildTeamModeContext(exploreConfig.value.enabled)
   let next = appendDesignSystemContext(text, systemBlock)
   next = appendDesignMemoryContext(next, memoryBlock)
   next = appendExploreModeContext(next, exploreBlock)

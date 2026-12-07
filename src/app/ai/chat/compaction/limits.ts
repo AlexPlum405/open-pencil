@@ -2,16 +2,11 @@ import { computedAsync } from '@vueuse/core'
 import type { UIMessage } from 'ai'
 import { computed, type Ref } from 'vue'
 
-import { providerKind, type AIProviderID } from '@open-pencil/core/constants'
+import { providerKind } from '@open-pencil/core/constants'
 
 import { contextTokensOf, usageOf } from '@/app/ai/chat/metadata'
-import { resolveModelsDevModel } from '@/app/ai/models/catalog'
-import { resolveLanguageModelID } from '@/app/ai/models/language-model'
-import { resolveProviderModel } from '@/app/ai/models/reasoning/floors'
 import { designModelConnection, designModelProfile } from '@/app/ai/models/store'
 import type { ResolvedAIModelRole } from '@/app/ai/models/types'
-import { cloudContextWindow } from '@/app/ai/providers/openpencil/context'
-import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
 
 import { compactionOf, messagesSinceCompaction } from './marker'
 
@@ -21,36 +16,19 @@ export interface ContextLimits {
   maxOutputTokens: number
 }
 
-/** A model's context window from its catalog: Cloud's for its own service, else the provider's. */
-async function contextWindowOf(
-  providerID: AIProviderID,
-  modelID: string,
-  cloudWorkspaceId: string | undefined
-): Promise<number | undefined> {
-  if (providerID === OPENPENCIL_AI_PROVIDER) {
-    return cloudWorkspaceId ? cloudContextWindow(cloudWorkspaceId, modelID) : undefined
-  }
-  const listed = await resolveProviderModel(providerID, modelID)
-  return listed?.contextWindow ?? (await resolveModelsDevModel(providerID, modelID))?.contextWindow
-}
-
 /**
- * A model's limits, when the chat calls it itself and its catalog gives a window. Agents keep
- * their own context.
+ * A model's limits, which the chat calls itself: the window and output limit the profile saves. A
+ * profile saved without a window has none, so its chat compacts only once the provider refuses.
+ * Agents keep their own context.
  */
 export async function contextLimitsOf({
   connection,
   profile
 }: Pick<ResolvedAIModelRole, 'connection' | 'profile'>): Promise<ContextLimits | null> {
-  const providerID = connection.providerID
-  if (providerKind(providerID) !== 'api') return null
-  const modelID = resolveLanguageModelID({
-    providerID,
-    modelID: profile.modelID,
-    customModelID: profile.customModelID
-  })
-  const contextWindow = await contextWindowOf(providerID, modelID, connection.cloudWorkspaceId)
-  return contextWindow ? { contextWindow, maxOutputTokens: profile.maxOutputTokens } : null
+  if (providerKind(connection.providerID) !== 'api' || profile.contextWindow === undefined) {
+    return null
+  }
+  return { contextWindow: profile.contextWindow, maxOutputTokens: profile.maxOutputTokens }
 }
 
 /** The Design model's limits, which the conversation's requests fill. */

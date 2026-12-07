@@ -23,6 +23,10 @@ const chatStoppedSchema = v.object({})
 const chatFailedSchema = v.object({
   errorName: v.string(),
   errorCode: v.optional(v.nullable(v.string())),
+  /** What the provider answered with, which tells a quota from a window or a key. */
+  statusCode: v.optional(v.nullable(v.number())),
+  /** Whether the provider said the same request may succeed later. */
+  retryable: v.optional(v.nullable(v.boolean())),
   message: v.optional(v.nullable(v.string())),
   stack: v.optional(v.nullable(v.string()))
 })

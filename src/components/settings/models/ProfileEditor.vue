@@ -68,7 +68,8 @@ const {
   selectedModelValue,
   knownModel,
   knownCapabilities,
-  outputTokenRecommendation,
+  setMaxOutputTokens,
+  setContextWindow,
   modelDisplayName,
   hasExistingKey,
   canDelete,
@@ -378,13 +379,18 @@ async function remove() {
           v-model:permission-mode="draft.harnessPermissionMode"
           :detected="knownModel !== null"
           :capabilities="knownCapabilities"
-          :output-tokens="outputTokenRecommendation"
+          :output-tokens="draft.maxOutputTokens"
+          :context-window="draft.contextWindow"
+          :context-window-error="fieldErrors.contextWindow"
           :thinking="supportsThinking"
           :agent-options="agentOptionControls"
           :agent-option-value="agentOptionValue"
           :acp="isACP"
           :harness="isHarness"
           @agent-option="setAgentOption"
+          @output-tokens="setMaxOutputTokens"
+          @context-window="setContextWindow"
+          @context-window-blur="feedback.blur('contextWindow')"
         />
 
         <SettingsSaveFeedback :error="saveError" :result="saveResult" />

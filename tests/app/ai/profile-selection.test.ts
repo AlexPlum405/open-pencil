@@ -4,7 +4,7 @@ import { effectScope, nextTick, reactive, ref } from 'vue'
 
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
-import { createModelProfileDraft } from '@/app/ai/models'
+import { createModelProfileDraft, DEFAULT_MAX_OUTPUT_TOKENS } from '@/app/ai/models'
 import { resetModelsDevCatalogForTests } from '@/app/ai/models/catalog'
 import { useProfileModelSelection } from '@/app/ai/models/settings/profile-editor/selection'
 const labels = ref({
@@ -59,7 +59,7 @@ test('selection immediately applies loaded catalog metadata and display name', a
     )
     selection.updateModel('catalog-model')
     expect(draft.capabilities).toEqual(['tools', 'vision'])
-    expect(draft.maxOutputTokens).toBe(32000)
+    expect(draft.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS)
     expect(draft.name).toBe('Catalog model')
     selection.updateProvider('deepseek')
     await nextTick()
@@ -99,7 +99,7 @@ test('catalog details read after opening show without editing the draft until sa
     draft.providerID = 'openai'
     draft.modelID = 'catalog-model'
     draft.capabilities = ['tools']
-    draft.maxOutputTokens = 16384
+    draft.maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS
     const selection = scope.run(() => useProfileModelSelection(draft, labels))
     if (!selection) throw new Error('Missing selection scope')
     for (let attempt = 0; attempt < 20; attempt++) {
@@ -109,13 +109,12 @@ test('catalog details read after opening show without editing the draft until sa
       if (selection.knownCapabilities.value.includes('vision')) break
     }
     expect(selection.knownCapabilities.value).toEqual(['tools', 'vision'])
-    expect(selection.outputTokenRecommendation.value).toBe(32000)
     expect(draft.capabilities).toEqual(['tools'])
-    expect(draft.maxOutputTokens).toBe(16384)
+    expect(draft.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS)
 
     selection.applyKnownModelMetadata()
     expect(draft.capabilities).toEqual(['tools', 'vision'])
-    expect(draft.maxOutputTokens).toBe(32000)
+    expect(draft.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS)
   } finally {
     scope.stop()
     globalThis.fetch = originalFetch

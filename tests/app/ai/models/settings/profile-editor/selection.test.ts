@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 
 import { effectScope, nextTick, reactive, ref, type EffectScope } from 'vue'
 
 import { createDeferred, type Deferred } from '@open-pencil/std/async'
+import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import type { AgentOffer } from '@/app/ai/agents/acp/oneoff'
-import type { AIModelProfileDraft } from '@/app/ai/models'
+import { DEFAULT_MAX_OUTPUT_TOKENS, type AIModelProfileDraft } from '@/app/ai/models'
+import { resetModelsDevCatalogForTests } from '@/app/ai/models/catalog'
 import type { AgentModelSource } from '@/app/ai/models/settings/profile-editor/agent'
 import { useProfileModelSelection } from '@/app/ai/models/settings/profile-editor/selection'
 import { createModelProfileDraft } from '@/app/ai/models/store'
@@ -247,5 +249,102 @@ describe('the effort and modes of a coding agent’s profile in the editor', () 
     await profile.choose('acp:claude-code')
     await profile.answer(claudeCode)
     expect(profile.selection.agentOptionControls.value).toEqual([])
+  })
+})
+
+describe('the limits of a profile in the editor', () => {
+  /** What the catalog names for the model these tests open on, which these limits no longer follow. */
+  const CATALOG_LIMIT = 32_000
+  const SAVED_LIMIT = 24_000
+  const TYPED_LIMIT = 64_000
+
+  beforeEach(() => {
+    // A read an earlier test started of the real catalog must not answer this one's.
+    resetModelsDevCatalogForTests()
+  })
+  afterEach(() => mock.restore())
+
+  /** Answers every catalog read with one model that calls tools and reads images. */
+  function answerCatalog(): void {
+    spyOn(globalThis, 'fetch').mockImplementation(
+      fetchStub(
+        async () =>
+          new Response(
+            JSON.stringify({
+              openrouter: {
+                models: {
+                  'anthropic/claude-sonnet-5.5': {
+                    name: 'Claude Sonnet 5.5',
+                    tool_call: true,
+                    attachment: true,
+                    modalities: { output: ['text'] },
+                    limit: { output: CATALOG_LIMIT, context: 200_000 }
+                  }
+                }
+              }
+            })
+          )
+      )
+    )
+  }
+
+  /** A profile on the model the catalog names, which the editor reads as it opens. */
+  function profile(overrides: Partial<AIModelProfileDraft> = {}) {
+    return editor({
+      providerID: 'openrouter',
+      modelID: 'anthropic/claude-sonnet-5.5',
+      ...overrides
+    })
+  }
+
+  /** Waits for the editor's catalog read to land, which a real one reaches over the network. */
+  async function landed(profile: ReturnType<typeof editor>): Promise<void> {
+    for (let turn = 0; turn < 200; turn++) {
+      if (profile.selection.knownModel.value?.recommendedMaxOutputTokens !== undefined) return
+      await new Promise((resolve) => {
+        setTimeout(resolve, 1)
+      })
+    }
+    throw new Error('The catalog read never landed.')
+  }
+
+  test('keeps the default while nobody has set a limit or a window', async () => {
+    answerCatalog()
+    const untouched = profile({ maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS })
+    await landed(untouched)
+    untouched.selection.applyKnownModelMetadata()
+    expect(untouched.draft.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS)
+    expect(untouched.draft.contextWindow).toBeUndefined()
+  })
+
+  test('keeps a limit and a window a saved profile carries', async () => {
+    answerCatalog()
+    const saved = profile({ maxOutputTokens: SAVED_LIMIT, contextWindow: 120_000 })
+    await landed(saved)
+    saved.selection.applyKnownModelMetadata()
+    expect(saved.draft.maxOutputTokens).toBe(SAVED_LIMIT)
+    expect(saved.draft.contextWindow).toBe(120_000)
+  })
+
+  test('keeps the limit and the window the person types', async () => {
+    answerCatalog()
+    const typed = profile({ maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS })
+    await landed(typed)
+    typed.selection.setMaxOutputTokens(TYPED_LIMIT)
+    typed.selection.setContextWindow(120_000)
+    typed.selection.applyKnownModelMetadata()
+    expect(typed.draft.maxOutputTokens).toBe(TYPED_LIMIT)
+    expect(typed.draft.contextWindow).toBe(120_000)
+  })
+
+  test('keeps them when another model is chosen', async () => {
+    answerCatalog()
+    const typed = profile({ maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS })
+    await landed(typed)
+    typed.selection.setMaxOutputTokens(TYPED_LIMIT)
+    typed.selection.setContextWindow(120_000)
+    typed.pick('GPT-6.2 Sol')
+    expect(typed.draft.maxOutputTokens).toBe(TYPED_LIMIT)
+    expect(typed.draft.contextWindow).toBe(120_000)
   })
 })

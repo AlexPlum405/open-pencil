@@ -69,6 +69,7 @@ test('guided setup connects a local server and saves it as the design model', as
   await expect(next).toBeEnabled()
   await next.click()
 
+  await setup.getByLabel('Context window').fill('200000')
   await setup.getByRole('button', { name: 'Finish setup' }).click()
   await expect(setup.getByRole('heading', { name: 'AI is ready' })).toBeVisible()
   await setup.getByRole('button', { name: 'Done' }).click()
@@ -169,6 +170,7 @@ test('guided setup signs in with OpenRouter without pasting a key', async ({ pag
   await setup.getByRole('button', { name: 'Use recommended setup' }).click()
   await expect(fast).toHaveText(recommendedFast)
   const fastModel = recommendedFast.split(' · ')[0]?.trim() ?? ''
+  await setup.getByLabel('Context window').fill('200000')
   await setup.getByRole('button', { name: 'Finish setup' }).click()
   await expect(setup.getByRole('heading', { name: 'AI is ready' })).toBeVisible()
   await setup.getByRole('button', { name: 'Done' }).click()

@@ -1,4 +1,5 @@
 import { Chat } from '@ai-sdk/vue'
+import { isToolUIPart } from 'ai'
 import type { ChatTransport, FinishReason, UIMessage } from 'ai'
 import type { ComputedRef, Ref } from 'vue'
 import { shallowRef } from 'vue'
@@ -145,6 +146,28 @@ async function settleEndedReply(
   )
 }
 
+/**
+ * Whether the reply ended with a tool call that never ran: the model was cut off in the middle of
+ * its arguments, or the stream stopped without a finish chunk. It never reached the canvas, so
+ * the reply is not done, whatever the finish reason says. An agent's own calls are the
+ * agent's to run and report: it can end a turn with one still open, which says nothing about
+ * this chat's output limit.
+ */
+function endedWithUnrunCall(event: {
+  isAbort: boolean
+  isDisconnect: boolean
+  isError: boolean
+  message: UIMessage
+}): boolean {
+  if (event.isAbort || event.isDisconnect || event.isError) return false
+  return event.message.parts.some(
+    (part) =>
+      isToolUIPart(part) &&
+      part.providerExecuted !== true &&
+      (part.state === 'input-streaming' || part.state === 'input-available')
+  )
+}
+
 /** The agent or provider a chat runs on, as the composer names it. */
 function providerName(id: AIProviderID): string {
   return acpAgentFor(id)?.name ?? AI_PROVIDERS.find((provider) => provider.id === id)?.name ?? id
@@ -195,16 +218,24 @@ export function createChatSessionManager({
       finishReason,
       isAbort,
       isDisconnect,
-      isError
+      isError,
+      isTruncated
     }: {
       finishReason?: FinishReason
       isAbort: boolean
       isDisconnect: boolean
       isError: boolean
+      isTruncated: boolean
     }
   ): void {
     if (isAbort || finishReason === 'interrupted') recordChatStopped(context)
-    else if (!isDisconnect && !isError) {
+    else if (isTruncated) {
+      // A reply that ended with a call it never ran is not a finished one, and says so in the log.
+      recordChatFailed(
+        { errorName: 'TruncatedToolCall', message: 'The reply ended before a tool call ran.' },
+        context
+      )
+    } else if (!isDisconnect && !isError) {
       recordChatCompleted({ finishReason: finishReason ?? null }, context)
       trackUsage({ name: 'ai_reply_finished', provider: providerID.value })
     }
@@ -440,10 +471,22 @@ export function createChatSessionManager({
               : classified
           )
           const { errorName, errorCode, message, stack } = diagnosticErrorDetails(diagnosedError)
-          recordChatFailed({ errorName, errorCode, message, stack }, diagnosticContext)
+          recordChatFailed(
+            {
+              errorName,
+              errorCode,
+              message,
+              stack,
+              // Which refusal it was, which the name alone cannot tell: a quota, a window, a key.
+              statusCode: classified.statusCode ?? null,
+              retryable: classified.retryable ?? null
+            },
+            diagnosticContext
+          )
         },
         onFinish: (event) => {
-          handleChatFinish(diagnosticContext, event)
+          const truncated = endedWithUnrunCall(event)
+          handleChatFinish(diagnosticContext, { ...event, isTruncated: truncated })
           // The reply is over, however it ended; its agent rests instead of waiting it out.
           restAgentsOnFinish?.()
           const interrupted =
@@ -451,7 +494,8 @@ export function createChatSessionManager({
             event.isDisconnect ||
             event.isError ||
             event.finishReason === 'interrupted' ||
-            event.finishReason === 'length'
+            event.finishReason === 'length' ||
+            truncated
           if (interrupted) markInterrupted(key, true)
           // Settle on every end, not only the ones the SDK marks as an error: a stream can end
           // without a finish chunk, leaving a tool call that never ran in the transcript.
@@ -461,7 +505,11 @@ export function createChatSessionManager({
             event.message.id,
             event.isAbort || event.finishReason === 'interrupted'
           )
-          const finishFailure = classifyAIChatFinish(event.finishReason)
+          // The cut-off the finish reason does not report: the reply reads as finished, and is not.
+          // The output-limit message already says the reply did not finish, so a cut-off call needs no detail.
+          const finishFailure = truncated
+            ? { reason: 'output-limit' as const }
+            : classifyAIChatFinish(event.finishReason)
           if (finishFailure && !failures.value.has(key)) setFailure(key, finishFailure)
           if (event.isAbort || event.isDisconnect) {
             // A reply stopped by the person, or cut off with its connection, ends unannounced.
@@ -472,6 +520,9 @@ export function createChatSessionManager({
                 detail: 'The reply ended before it finished.'
               })
             }
+            void notifyReplyEnded(store, providerName(chatProviderID), null)
+          } else if (truncated) {
+            // The work the person asked for is not on the canvas, so this is not a finished reply.
             void notifyReplyEnded(store, providerName(chatProviderID), null)
           } else if (event.finishReason !== 'interrupted') {
             void notifyReplyEnded(store, providerName(chatProviderID), event.message)

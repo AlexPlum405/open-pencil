@@ -6,6 +6,7 @@ import {
   aiModelSettings,
   createAIModelRuntime,
   createModelProfileDraft,
+  DEFAULT_MAX_OUTPUT_TOKENS,
   designModelProfiles,
   modelSettingsSnapshot,
   parseAIModelSettings,
@@ -325,7 +326,7 @@ describe('AI model profiles and role assignments', () => {
   test('normalizes invalid output limits before persistence', () => {
     const draft = createModelProfileDraft('model-fast')
     draft.maxOutputTokens = Number.NaN
-    expect(saveModelProfileDraft(draft).maxOutputTokens).toBe(16_384)
+    expect(saveModelProfileDraft(draft).maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS)
   })
 
   test('persists the profile thinking level', () => {

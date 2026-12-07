@@ -83,6 +83,7 @@ test('model credential Clear is staged until Save and Cancel preserves the saved
     draft.name = 'Credential retention test'
     draft.providerID = 'openai'
     draft.customModelID = 'test-only-model'
+    draft.contextWindow = 200000
     const profile = models.saveModelProfileDraft(draft)
     await models.setModelConnectionAPIKey(profile.connectionId, 'test-only-secret')
     return { status: () => models.modelConnectionCredentialStatus(profile.connectionId) }

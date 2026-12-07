@@ -26,6 +26,7 @@ const values = {
   baseURL: '',
   credential: false,
   cloudWorkspace: '',
+  contextWindow: '200000',
   tools: true
 }
 
@@ -71,4 +72,17 @@ test('OpenPencil Cloud needs a workspace and a model, but no key', () => {
     cloudWorkspace: ['Required']
   })
   expect(errors(cloud, { ...values, cloudWorkspace: 'workspace' })).toEqual({})
+})
+
+test('saving asks for the context window on the profiles that show it', () => {
+  const empty = { ...values, contextWindow: '' }
+  expect(errors({}, empty)).toEqual({ contextWindow: ['Required'] })
+  // An agent and the Pi companion keep their own context, so neither has the field.
+  expect(errors({ providerKind: 'harness' }, empty)).toEqual({})
+  expect(errors({ providerKind: 'acp' }, empty)).toEqual({})
+  expect(errors({ providerKind: 'harness', intent: 'test' }, empty)).toEqual({})
+  expect(errors({ providerKind: 'cloud' }, empty)).toEqual({
+    cloudWorkspace: ['Required'],
+    contextWindow: ['Required']
+  })
 })

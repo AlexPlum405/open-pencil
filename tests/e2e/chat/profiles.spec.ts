@@ -25,6 +25,7 @@ test('OpenRouter accepts a custom model ID from Settings', async ({ configuredCh
   await expect(chat.page.getByRole('option', { name: CATALOG_ONLY_MODEL })).toBeVisible()
   await chat.page.getByRole('option', { name: 'Custom model…' }).click()
   const input = chat.page.getByTestId('provider-settings-custom-model')
+  await chat.page.getByLabel('Context window', { exact: true }).fill('200000')
   await input.fill(customModel)
   await chat.page.getByRole('button', { name: 'Save model' }).click()
   await chat.page.getByTestId('app-settings-done').click()

@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
-import type { AIModelCapability, HarnessPermissionMode, ThinkingLevel } from '@/app/ai/models'
+import {
+  CONTEXT_WINDOW_MAX,
+  CONTEXT_WINDOW_MIN,
+  DEFAULT_MAX_OUTPUT_TOKENS,
+  MAX_OUTPUT_TOKENS_MAX,
+  MAX_OUTPUT_TOKENS_MIN,
+  type AIModelCapability,
+  type HarnessPermissionMode,
+  type ThinkingLevel
+} from '@/app/ai/models'
 import type { AgentOptionControl } from '@/app/ai/models/settings/profile-editor/selection'
 import {
   resolveModelThinkingLevels,
@@ -14,6 +23,7 @@ import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
+import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
@@ -27,6 +37,7 @@ const {
   detected,
   capabilities,
   outputTokens,
+  contextWindow,
   thinking = false,
   agentOptions = [],
   agentOptionValue = () => '',
@@ -36,7 +47,12 @@ const {
   /** The catalog knows the model, so `capabilities` are its and not editable. */
   detected: boolean
   capabilities: AIModelCapability[]
+  /** The output limit the profile saves. */
   outputTokens: number
+  /** The context window the profile saves, or none until the person sets it. */
+  contextWindow?: number
+  /** Why the window is not saved yet, which the form reports once the field is left empty. */
+  contextWindowError?: string
   /** The provider takes a thinking level. */
   thinking?: boolean
   /** The ACP agent's options for the model, such as its effort and mode; empty when it offers none. */
@@ -60,10 +76,70 @@ const thinkingLevelLabels = defineModel<Record<string, string>>('thinkingLevelLa
 })
 const permissionMode = defineModel<HarnessPermissionMode>('permissionMode', { required: true })
 
-const emit = defineEmits<{ agentOption: [category: AgentChoiceCategory, value: string] }>()
+const emit = defineEmits<{
+  agentOption: [category: AgentChoiceCategory, value: string]
+  outputTokens: [value: number]
+  contextWindow: [value: number | undefined]
+  contextWindowBlur: []
+}>()
 
 const ai = useMessages('ai')
 const common = useMessages('common')
+
+/**
+ * The output limit as its field shows it: the default is left empty, with the default as its
+ * placeholder.
+ */
+function outputTokensText(tokens: number): string {
+  return tokens === DEFAULT_MAX_OUTPUT_TOKENS ? '' : String(tokens)
+}
+
+const contextWindowErrorID = useId()
+
+/** What each field shows while it is typed; a value outside its range goes back to the saved one. */
+const outputTokensDraft = ref(outputTokensText(outputTokens))
+const contextWindowDraft = ref(contextWindow === undefined ? '' : String(contextWindow))
+watch(
+  () => outputTokens,
+  (next) => {
+    outputTokensDraft.value = outputTokensText(next)
+  }
+)
+watch(
+  () => contextWindow,
+  (next) => {
+    contextWindowDraft.value = next === undefined ? '' : String(next)
+  }
+)
+
+function commitOutputTokens(): void {
+  const typed = outputTokensDraft.value.trim()
+  // An empty field is the default, which the profile saves like any other limit and shows empty.
+  const parsed = typed === '' ? DEFAULT_MAX_OUTPUT_TOKENS : Number(typed)
+  const valid =
+    Number.isInteger(parsed) && parsed >= MAX_OUTPUT_TOKENS_MIN && parsed <= MAX_OUTPUT_TOKENS_MAX
+  if (!valid || parsed === outputTokens) {
+    outputTokensDraft.value = outputTokensText(outputTokens)
+    return
+  }
+  emit('outputTokens', parsed)
+}
+
+function commitContextWindow(): void {
+  const typed = contextWindowDraft.value.trim()
+  if (typed === '') {
+    if (contextWindow !== undefined) emit('contextWindow', undefined)
+    return
+  }
+  const parsed = Number(typed)
+  const valid =
+    Number.isInteger(parsed) && parsed >= CONTEXT_WINDOW_MIN && parsed <= CONTEXT_WINDOW_MAX
+  if (!valid || parsed === contextWindow) {
+    contextWindowDraft.value = contextWindow === undefined ? '' : String(contextWindow)
+    return
+  }
+  emit('contextWindow', parsed)
+}
 const activeThinkingLevels = computed(() => resolveModelThinkingLevels(thinkingLevels.value))
 const thinkingLevelOptions = computed(() =>
   buildThinkingLevelOptions(ai.value, activeThinkingLevels.value, thinkingLevelLabels.value)
@@ -111,9 +187,46 @@ function onThinkingLevelsChange(levels: readonly ThinkingLevel[]): void {
         <AppSwitch v-else v-model="vision" :label="ai.modelCapabilityVision" />
       </SettingsRow>
       <SettingsRow v-if="!acp" :label="ai.outputLimit" :description="ai.outputLimitAutomatic">
-        <span class="text-xs text-surface tabular-nums"
-          >{{ outputTokens.toLocaleString() }} {{ common.tokens }}</span
-        >
+        <AppInput
+          v-model="outputTokensDraft"
+          type="number"
+          size="xs"
+          :min="MAX_OUTPUT_TOKENS_MIN"
+          :max="MAX_OUTPUT_TOKENS_MAX"
+          :step="1024"
+          :placeholder="String(DEFAULT_MAX_OUTPUT_TOKENS)"
+          :aria-label="ai.maxOutputTokens"
+          class="w-28"
+          @change="commitOutputTokens"
+          @enter="commitOutputTokens"
+        />
+      </SettingsRow>
+      <SettingsRow
+        v-if="!acp && !harness"
+        :label="ai.contextWindow"
+        :description="contextWindowError ? undefined : ai.contextWindowHint"
+      >
+        <template v-if="contextWindowError" #description>
+          <span :id="contextWindowErrorID" class="text-xs text-error" role="alert">
+            {{ contextWindowError }}
+          </span>
+        </template>
+        <AppInput
+          v-model="contextWindowDraft"
+          type="number"
+          size="xs"
+          :min="CONTEXT_WINDOW_MIN"
+          :max="CONTEXT_WINDOW_MAX"
+          :step="1024"
+          :aria-label="ai.contextWindow"
+          :aria-invalid="Boolean(contextWindowError)"
+          :aria-describedby="contextWindowError ? contextWindowErrorID : undefined"
+          :state="contextWindowError ? 'invalid' : 'idle'"
+          class="w-28"
+          @change="commitContextWindow"
+          @enter="commitContextWindow"
+          @blur="emit('contextWindowBlur')"
+        />
       </SettingsRow>
     </SettingsGroup>
     <ProviderSettingsField

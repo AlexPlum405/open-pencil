@@ -5,6 +5,7 @@ import { shallowRef, watch } from 'vue'
 import type { ServiceCatalog } from '@open-pencil/cloud/contract'
 import { createDeferred } from '@open-pencil/std/async'
 
+import { setUpRoleModels } from '@/app/ai/models'
 import {
   modelSettingsSnapshot,
   replaceAIModelSettings,
@@ -96,6 +97,38 @@ describe('setting Cloud AI up on sign-in', () => {
       SONNET,
       HAIKU
     ])
+  })
+
+  test('gives each model the window its catalog lists', async () => {
+    const catalog: ServiceCatalog = {
+      ...CATALOG,
+      models: CATALOG.models.map((model) => ({
+        ...model,
+        contextTokens: model.id === SONNET ? 200_000 : 40_000
+      }))
+    }
+
+    expect(await setUpCloudAI(cloud(catalog).source)).toBe(true)
+
+    expect(resolveAIModelRole('design')?.profile.contextWindow).toBe(200_000)
+    expect(resolveAIModelRole('review')?.profile.contextWindow).toBe(200_000)
+    expect(resolveAIModelRole('vision')?.profile.contextWindow).toBe(200_000)
+    expect(resolveAIModelRole('fast')?.profile.contextWindow).toBe(40_000)
+  })
+
+  test('saves a model with no window when the service names none', () => {
+    // A model chosen without a window keeps it unset, so the chat compacts only when the provider
+    // refuses rather than guessing a window it was not given.
+    setUpRoleModels(OPENPENCIL_AI_PROVIDER, {
+      design: { modelID: SONNET, name: 'Claude Sonnet 5.5', capabilities: ['tools'] },
+      review: null,
+      fast: null,
+      vision: null
+    })
+
+    const [profile] = modelSettingsSnapshot().models
+    expect(profile?.modelID).toBe(SONNET)
+    expect(profile && 'contextWindow' in profile).toBe(false)
   })
 
   test('leaves a model the person set up alone', async () => {

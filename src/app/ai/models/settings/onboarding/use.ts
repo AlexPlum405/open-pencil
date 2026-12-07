@@ -22,6 +22,7 @@ import { isTauri } from '@/app/tauri/env'
 
 import { applyOnboardingPlan } from './apply'
 import { existingOnboardingConnection, useOnboardingConnections } from './connections'
+import { useOnboardingContextWindow } from './context-window'
 import { currentOnboardingModels } from './current'
 import { useLocalAIDetection } from './detect'
 import {
@@ -88,6 +89,12 @@ export function useAIOnboarding({
   const gaps = computed(() => uncoveredGoals(answers, availability))
   /** Setup can finish once there is a design model, planned or already configured. */
   const hasDesign = computed(() => recommended.value.design !== null || current.design !== null)
+
+  const {
+    text: contextWindow,
+    value: contextWindowValue,
+    needed: needsContextWindow
+  } = useOnboardingContextWindow(recommended)
 
   function plannedModel(providerID: OnboardingAccess): PlannedModel | null {
     const { design, vision, review, fast } = recommended.value
@@ -161,6 +168,10 @@ export function useAIOnboarding({
 
   async function apply(): Promise<SettingsSaveResult> {
     if (busy.value) return 'failed'
+    // Setup cannot save a model the chat sizes without the window it holds.
+    const window = contextWindowValue.value
+    if (needsContextWindow.value && window === null) return 'failed'
+    busy.value = true
     busy.value = true
     saveResult.value = null
     let persisted = false
@@ -179,6 +190,7 @@ export function useAIOnboarding({
         settings: modelSettingsSnapshot(),
         plan: plan.value,
         details,
+        contextWindow: window ?? undefined,
         createId: () => crypto.randomUUID()
       })
       replaceAIModelSettings(settings)
@@ -214,6 +226,9 @@ export function useAIOnboarding({
     busy,
     saveResult,
     canContinue,
+    contextWindow,
+    contextWindowValue,
+    needsContextWindow,
     plannedModel,
     detections,
     ...localDetection,

@@ -33,6 +33,7 @@ import { maxAgentSteps } from '@/app/ai/chat/preferences'
 import { SUBAGENT_PART, type SubagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
+import { createAppLogTools, APP_LOG_TOOL_NAMES } from '@/app/ai/diagnostics/logs-tool'
 import { promptCachingOptions } from '@/app/ai/models/caching'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/reasoning/settings'
 import type { ThinkingLevel } from '@/app/ai/models/types'
@@ -42,8 +43,6 @@ import { skillCatalog } from '@/app/ai/skills/catalog'
 import { appSkillLibrary, type SkillLibrary } from '@/app/ai/skills/library'
 import { createSkillTools, SKILL_TOOL_NAMES } from '@/app/ai/skills/tools'
 import { createDesignTeamTools, TEAM_TOOL_NAMES } from '@/app/ai/team'
-import { createAppLogTools, APP_LOG_TOOL_NAMES } from '@/app/ai/diagnostics/logs-tool'
-import { createUIKitParityTools, UIKIT_TOOL_NAMES } from '@/app/ai/uikit/verify-parity'
 import {
   createAITools,
   currentRun,
@@ -56,6 +55,7 @@ import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { encodeWebPModelImage } from '@/app/ai/tools/model-image'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { repairInvalidToolCall } from '@/app/ai/transports/tool-input-repair'
+import { createUIKitParityTools, UIKIT_TOOL_NAMES } from '@/app/ai/uikit/verify-parity'
 import { recordModelStepCompleted } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import { scrubDiagnosticText } from '@/app/diagnostics/scrub'
@@ -65,9 +65,9 @@ import maxStepsText from './max-steps.md?raw'
 
 type EditorStore = ReturnType<typeof getActiveEditorStore>
 
-const MAX_OUTPUT_LIMIT_CONTINUES = 2
+const MAX_OUTPUT_LIMIT_CONTINUES = 4
 const OUTPUT_LIMIT_CONTINUE =
-  'Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller tool calls and reissue any call whose arguments were cut off.'
+  'Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. A tool call whose arguments were cut off never ran, so nothing it would have changed was changed: reissue that work as several tool calls with short arguments, each well under the output limit.'
 
 const MAX_STEPS_PROMPT = maxStepsText.trim()
 

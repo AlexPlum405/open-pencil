@@ -73,6 +73,15 @@ describe('diagnostic event summaries', () => {
     ],
     [
       {
+        name: 'chat.failed',
+        level: 'error' as const,
+        attributes: { errorName: 'AI_APICallError', statusCode: 429 }
+      },
+      'AI chat failed',
+      'AI_APICallError (429)'
+    ],
+    [
+      {
         name: 'runtime.error',
         category: 'runtime' as const,
         level: 'error' as const,

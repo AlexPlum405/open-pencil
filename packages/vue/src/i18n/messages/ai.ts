@@ -1,5 +1,6 @@
 import { params } from '@nanostores/i18n'
 
+import { aiChatFailureDefaults } from './ai/chat-failures'
 import { aiDesignContextDefaults } from './ai/design-context'
 import { aiProcessTraceDefaults } from './ai/process-trace'
 export const aiMessageDefaults = {
@@ -234,22 +235,10 @@ export const aiMessageDefaults = {
   agentImageInputHint:
     'Starts as the agent reports it. Turn it off if the model you chose can’t read images.',
   outputLimit: 'Output limit',
-  outputLimitAutomatic: 'Automatic recommendation',
+  outputLimitAutomatic: 'The default applies until you set your own.',
   maxOutputTokens: 'Max output tokens',
-  chatAuthenticationFailed: 'Your provider API key is invalid or expired. Replace it in Settings.',
-  chatSignInExpired: 'Your sign-in has expired. Sign in again in Settings.',
-  chatPlanForbidden: 'Your plan can’t use the selected model. Choose another model in Settings.',
-  chatForbidden: 'This API key cannot use the selected model. Check its model access.',
-  chatInsufficientCredit:
-    'The provider account has insufficient credit or quota. Top it up and try again.',
-  chatOutputLimit:
-    'The model ran out of output tokens while reasoning. Raise Max output tokens or lower reasoning effort.',
-  chatModelNotFound: 'The selected model is unavailable. Choose another model in Settings.',
-  chatNetworkFailed: 'OpenPencil could not reach the provider. Check your connection and endpoint.',
-  chatRateLimited: 'The provider rate limit was reached. Wait a moment and try again.',
-  chatRequestFailed: 'The model request failed. Check the provider settings and try again.',
-  chatAgentNotInstalled:
-    'The coding agent is not installed. Install it in Settings, then try again.',
+  contextWindow: 'Context window',
+  contextWindowHint: 'Required. Enter the most the model can read at once, in tokens.',
   openProviderSettingsAction: 'Open settings',
   cloudWorkspace: 'Workspace',
   cloudWorkspaceHint: 'The workspace whose plan pays for these requests.',
@@ -596,5 +585,6 @@ export const aiMessageDefaults = {
   skillErrorNoDescription: 'The SKILL.md frontmatter has no description.',
   skillErrorNoName: 'The SKILL.md frontmatter has no name.',
   ...aiDesignContextDefaults,
-  ...aiProcessTraceDefaults
+  ...aiProcessTraceDefaults,
+  ...aiChatFailureDefaults
 } as const
