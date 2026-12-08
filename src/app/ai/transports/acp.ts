@@ -52,7 +52,7 @@ import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import { endRun, forgetAgentChat, startAgentRun } from '@/app/ai/reply/run'
 import { subagentAgent } from '@/app/automation/agents'
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
-import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
+import { diagnosticErrorDetails, recordACPTransportFailure } from '@/app/diagnostics'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /** What starting an agent reaches outside the transport, which tests replace. */
@@ -137,7 +137,7 @@ function startupError(
     error.cause !== undefined
       ? error.cause
       : error
-  recordACPTransportFailure({ operation: 'start', ...describeDiagnosticError(original) })
+  recordACPTransportFailure({ operation: 'start', ...diagnosticErrorDetails(original) })
   onAgentError?.(original)
   return new Error(formatConnectionError(error, agentDef), { cause: error })
 }
@@ -343,7 +343,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
           .catch((e) => {
             recordACPTransportFailure({
               operation: 'message',
-              ...describeDiagnosticError(e)
+              ...diagnosticErrorDetails(e)
             })
             this.onAgentError?.(e)
             finish('error', formatConnectionError(e, this.agentDef))
@@ -493,7 +493,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         onAuthStatus: (status) => agentAccounts.report(agentId, status)
       })
     } catch (e) {
-      recordACPTransportFailure({ operation: 'start', ...describeDiagnosticError(e) })
+      recordACPTransportFailure({ operation: 'start', ...diagnosticErrorDetails(e) })
       if (e instanceof AgentNotInstalledError) throw e
       const message = acpErrorMessage(e)
       if (isMissingCommandError(message)) throw new AgentNotInstalledError(this.agentDef)
@@ -558,7 +558,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     if (this.destroying) await abandon(new Error('The chat closed while its agent was starting.'))
     if (outcome.connected === false) {
       const error = toolsUnreachableError(this.agentDef, outcome.reason)
-      recordACPTransportFailure({ operation: 'start', ...describeDiagnosticError(error) })
+      recordACPTransportFailure({ operation: 'start', ...diagnosticErrorDetails(error) })
       await abandon(error)
     }
     onUpdate = null

@@ -7,10 +7,12 @@ const storageFailureSchema = v.object({
   operation: v.picklist(['upload', 'download', 'delete', 'list']),
   errorName: v.string(),
   errorCode: v.nullable(v.string()),
-  retryable: v.nullable(v.boolean())
+  retryable: v.nullable(v.boolean()),
+  message: v.optional(v.nullable(v.string())),
+  stack: v.optional(v.nullable(v.string()))
 })
 
-export function recordStorageFailure(input: v.InferOutput<typeof storageFailureSchema>): void {
+export function recordStorageFailure(input: v.InferInput<typeof storageFailureSchema>): void {
   const parsed = v.safeParse(storageFailureSchema, input)
   if (!parsed.success) return
   recordDiagnostic({

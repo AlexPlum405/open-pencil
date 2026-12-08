@@ -1,8 +1,9 @@
-import { APICallError, StreamProviderError } from 'ai'
+import { APICallError, RetryError, StreamProviderError } from 'ai'
 
 import { errorMessage } from '@open-pencil/std/errors'
 
 import { AgentNotInstalledError } from '@/app/ai/agents/setup/readiness'
+import { scrubDiagnosticText } from '@/app/diagnostics/scrub'
 
 export type AIChatFailureReason =
   | 'authentication'
@@ -43,10 +44,19 @@ function statusNumber(value: unknown): number | null {
   return null
 }
 
+/**
+ * The failure a retry gave up on. A retry wrapper answers with a bare "failed after N attempts",
+ * so what the provider said, and which request failed, is only in its last error.
+ */
+export function unwrapRetryError(error: unknown): unknown {
+  return RetryError.isInstance(error) ? error.lastError : error
+}
+
 export function providerErrorStatus(error: unknown): number | null {
-  if (APICallError.isInstance(error)) return error.statusCode ?? null
-  if (typeof error !== 'object' || error === null) return null
-  const value = error as ProviderErrorShape
+  const cause = unwrapRetryError(error)
+  if (APICallError.isInstance(cause)) return cause.statusCode ?? null
+  if (typeof cause !== 'object' || cause === null) return null
+  const value = cause as ProviderErrorShape
   return (
     statusNumber(value.statusCode) ??
     statusNumber(value.status) ??
@@ -139,11 +149,12 @@ function statusFailureReason(status: number | null): AIChatFailureReason | null 
 }
 
 function failureReason(error: unknown): AIChatFailureReason {
-  if (isContextLimitError(error)) return 'context-limit'
-  const statusReason = statusFailureReason(providerErrorStatus(error))
+  const cause = unwrapRetryError(error)
+  if (isContextLimitError(cause)) return 'context-limit'
+  const statusReason = statusFailureReason(providerErrorStatus(cause))
   if (statusReason) return statusReason
-  if (isInsufficientCreditError(error)) return 'insufficient-credit'
-  const text = normalizedErrorText(error)
+  if (isInsufficientCreditError(cause)) return 'insufficient-credit'
+  const text = normalizedErrorText(cause)
   if (
     (text.includes('expired') || text.includes('invalid') || text.includes('authentication')) &&
     (text.includes('key') || text.includes('token') || text.includes('credential'))
@@ -174,6 +185,45 @@ function signInFailureReason(reason: AIChatFailureReason): AIChatFailureReason {
   return reason
 }
 
+/** The longest provider answer kept beside a failure, so the person can read what it said. */
+const MAX_PROVIDER_DETAIL = 300
+
+/**
+ * What the provider answered, scrubbed of what must not be shown and bounded. A gateway can
+ * refuse a request with a 200, and its body is then the only thing that says why.
+ */
+function providerAnswer(error: unknown): string | null {
+  if (!APICallError.isInstance(error) || !error.responseBody) return null
+  const text = scrubDiagnosticText(error.responseBody).trim()
+  // An empty body, or one that holds nothing but punctuation, says no more than the message.
+  return /[\p{L}\p{N}]/u.test(text) ? text.slice(0, MAX_PROVIDER_DETAIL) : null
+}
+
+export function isRetryableStreamFailure(error: unknown): boolean {
+  const cause = unwrapRetryError(error)
+  if (!APICallError.isInstance(cause) || cause.statusCode !== 200) return false
+  if (isContextLimitError(cause) || isInsufficientCreditError(cause)) return false
+  const text = `${normalizedErrorText(cause)} ${(cause.responseBody ?? '').toLowerCase()}`
+  if (
+    text.includes('invalid api key') ||
+    text.includes('unauthorized') ||
+    text.includes('authentication') ||
+    text.includes('model not found') ||
+    text.includes('unknown model')
+  ) {
+    return false
+  }
+  return true
+}
+
+function resolveRetryable(cause: unknown): boolean | undefined {
+  if (isRetryableStreamFailure(cause)) return true
+  if (APICallError.isInstance(cause) || StreamProviderError.isInstance(cause)) {
+    return cause.isRetryable
+  }
+  return undefined
+}
+
 export function classifyAIChatError(
   error: unknown,
   { signInOnly = false }: { signInOnly?: boolean } = {}
@@ -181,15 +231,13 @@ export function classifyAIChatError(
   if (error instanceof AgentNotInstalledError) {
     return { reason: 'agent-not-installed', detail: errorMessage(error) }
   }
-  const reason = failureReason(error)
+  const cause = unwrapRetryError(error)
+  const reason = failureReason(cause)
   return {
     reason: signInOnly ? signInFailureReason(reason) : reason,
-    detail: errorMessage(error),
-    statusCode: providerErrorStatus(error) ?? undefined,
+    detail: providerAnswer(cause) ?? errorMessage(cause),
+    statusCode: providerErrorStatus(cause) ?? undefined,
     // A provider error after the stream starts arrives as StreamProviderError, not APICallError.
-    retryable:
-      APICallError.isInstance(error) || StreamProviderError.isInstance(error)
-        ? error.isRetryable
-        : undefined
+    retryable: resolveRetryable(cause)
   }
 }

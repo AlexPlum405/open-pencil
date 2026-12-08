@@ -1,5 +1,7 @@
+import { APICallError } from 'ai'
 import { describe, expect, test } from 'bun:test'
 
+import { isRetryableStreamFailure } from '@/app/ai/chat/failure'
 import { describeDiagnosticError, diagnosticErrorDetails } from '@/app/diagnostics/error'
 
 function errorWith(message: string, stack: string, name = 'TypeError'): Error {
@@ -71,5 +73,23 @@ describe('diagnostic error details', () => {
       message: 'plain failure',
       stack: null
     })
+  })
+
+  test('includes cause chain and scrubbed responseBody for APICallError 200 stream failures', () => {
+    const rootCause = new TypeError('unexpected EOF while reading stream')
+    const error = new APICallError({
+      message: 'Failed to process successful response',
+      url: 'https://api.example.com/v1/chat/completions',
+      requestBodyValues: {},
+      statusCode: 200,
+      responseBody: '{"error":"upstream timeout"}',
+      isRetryable: false,
+      cause: rootCause
+    })
+    const details = diagnosticErrorDetails(error)
+    expect(details.message).toContain('Failed to process successful response')
+    expect(details.message).toContain('unexpected EOF while reading stream')
+    expect(details.message).toContain('upstream timeout')
+    expect(isRetryableStreamFailure(error)).toBe(true)
   })
 })

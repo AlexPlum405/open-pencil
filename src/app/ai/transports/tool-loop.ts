@@ -1,5 +1,6 @@
 import { useEventListener } from '@vueuse/core'
 import {
+  APICallError,
   experimental_createSteering as createSteering,
   convertToModelMessages,
   createUIMessageStream,
@@ -26,10 +27,10 @@ import { errorMessage } from '@open-pencil/std/errors'
 import type { ContextLimits } from '@/app/ai/chat/compaction/limits'
 import { messagesSinceCompaction } from '@/app/ai/chat/compaction/marker'
 import { createStepCompaction } from '@/app/ai/chat/compaction/steps'
-import { isUnreachableProviderError } from '@/app/ai/chat/failure'
+import { isRetryableStreamFailure, isUnreachableProviderError } from '@/app/ai/chat/failure'
 import { resumableTransport } from '@/app/ai/chat/history/continuation'
 import type { ReplyUsage } from '@/app/ai/chat/metadata'
-import { maxAgentSteps } from '@/app/ai/chat/preferences'
+import { maxAgentSteps, requestRetries } from '@/app/ai/chat/preferences'
 import { SUBAGENT_PART, type SubagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
@@ -107,6 +108,55 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+function markStreamFailureRetryable<T>(stream: ReadableStream<T>): ReadableStream<T> {
+  const reader = stream.getReader()
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    reader.releaseLock()
+  }
+  return new ReadableStream<T>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) {
+          release()
+          controller.close()
+        } else {
+          controller.enqueue(value)
+        }
+      } catch (error) {
+        release()
+        if (APICallError.isInstance(error) && !error.isRetryable && isRetryableStreamFailure(error)) {
+          controller.error(
+            new APICallError({
+              message: error.message,
+              url: error.url,
+              requestBodyValues: error.requestBodyValues,
+              statusCode: error.statusCode,
+              responseHeaders: error.responseHeaders,
+              responseBody: error.responseBody,
+              isRetryable: true,
+              cause: error.cause,
+              data: error.data
+            })
+          )
+          return
+        }
+        controller.error(error)
+      }
+    },
+    async cancel(reason) {
+      try {
+        await reader.cancel(reason)
+      } finally {
+        release()
+      }
+    }
+  })
+}
+
 /** A model that keeps trying while the machine has no path to the provider. */
 function retryingModel(model: LanguageModel): LanguageModel {
   // A gateway model id is resolved to a model object before it reaches the transport.
@@ -118,7 +168,8 @@ function retryingModel(model: LanguageModel): LanguageModel {
         const started = Date.now()
         for (let attempt = 0; ; attempt++) {
           try {
-            return await doStream()
+            const result = await doStream()
+            return { ...result, stream: markStreamFailureRetryable(result.stream) }
           } catch (error) {
             if (!isUnreachableProviderError(error)) throw error
             const elapsed = Date.now() - started
@@ -241,11 +292,9 @@ export function createToolLoopTransport({
     tools,
     maxOutputTokens,
     // A provider error after streaming starts reruns only the current step, preserving the
-    // earlier steps and their tool results. Omitted, the AI SDK's default is to stop.
-    streamRetries: 2,
-    // Transient request failures get five attempts; an unreachable host is retried for longer by
-    // `retryingModel` instead of ending a long reply after three quick tries.
-    maxRetries: 5,
+    // earlier steps and their tool results. Controlled by the user's retry setting.
+    streamRetries: requestRetries.value,
+    maxRetries: requestRetries.value,
     repairToolCall: repairInvalidToolCall,
     prepareStep: async (step) => {
       const compacted = await stepCompaction.prepareStep(step)
@@ -292,6 +341,8 @@ export function createToolLoopTransport({
         stopWhen: [stepCountIs(currentRun(store).maxSteps + 1), () => yieldWhen()],
         tools: offered,
         maxOutputTokens,
+        maxRetries: requestRetries.value,
+        streamRetries: requestRetries.value,
         ...callSettings(providerID, cacheProviderOptions, thinkingLevel(), minReasoningEffort)
       }
     },

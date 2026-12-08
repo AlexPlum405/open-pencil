@@ -4,7 +4,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { BACKOFF, backoffDelay } from '@open-pencil/std/timing'
 
 import {
-  describeDiagnosticError,
+  diagnosticErrorDetails,
   recordStorageFailure,
   storageOperationForJob
 } from '@/app/diagnostics'
@@ -168,12 +168,10 @@ async function pumpOnce(): Promise<void> {
     if (remaining.length === 0) setSyncUI('idle')
     else scheduleWake(50)
   } catch (error) {
-    const { errorName, errorCode, retryable } = describeDiagnosticError(error)
+    const diagnostic = diagnosticErrorDetails(error)
     recordStorageFailure({
       operation: storageOperationForJob(job.type),
-      errorName,
-      errorCode,
-      retryable
+      ...diagnostic
     })
     const message = errorMessage(error)
     if (error instanceof StorageRevisionConflictError) {

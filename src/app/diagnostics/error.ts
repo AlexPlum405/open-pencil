@@ -46,6 +46,8 @@ export type DiagnosticErrorDetails = DiagnosticErrorInfo & {
 }
 
 const MAX_MESSAGE_LENGTH = 500
+const MAX_RESPONSE_BODY_LENGTH = 200
+const MAX_CAUSE_DEPTH = 4
 const MAX_STACK_LINES = 25
 const MAX_STACK_LENGTH = 4000
 
@@ -69,30 +71,80 @@ export function isInternalError(error: unknown): error is Error {
   )
 }
 
+function extractPlainMessage(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null
+  if (typeof value !== 'object' || value === null) return null
+  const record = value as { message?: unknown; error?: unknown; statusText?: unknown }
+  if (typeof record.message === 'string' && record.message.trim()) return record.message.trim()
+  if (typeof record.error === 'string' && record.error.trim()) return record.error.trim()
+  if (typeof record.statusText === 'string' && record.statusText.trim()) {
+    return record.statusText.trim()
+  }
+  return null
+}
+
+function collectCauseChain(error: Error): string[] {
+  const causes: string[] = []
+  let current: unknown = error.cause
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current !== undefined && current !== null; depth++) {
+    if (current instanceof Error) {
+      if (mayQuoteContent(current)) {
+        causes.push(current.name || 'Error')
+      } else {
+        const msg = current.message.trim()
+        causes.push(msg ? `${current.name || 'Error'}: ${msg}` : current.name || 'Error')
+      }
+      current = current.cause
+    } else {
+      const text = extractPlainMessage(current)
+      if (text) causes.push(text)
+      break
+    }
+  }
+  return causes
+}
+
+function extractResponseSnippet(error: Error): string | null {
+  if (!APICallError.isInstance(error) || !error.responseBody) return null
+  const scrubbed = scrubDiagnosticText(error.responseBody).replace(/\s+/g, ' ').trim()
+  if (!scrubbed || !/[\p{L}\p{N}]/u.test(scrubbed)) return null
+  return scrubbed.slice(0, MAX_RESPONSE_BODY_LENGTH)
+}
+
+function buildDetailedMessage(error: Error): string | null {
+  const parts: string[] = []
+  const base = error.message.trim()
+  if (base) parts.push(base)
+  const causes = collectCauseChain(error)
+  if (causes.length > 0) parts.push(`cause: ${causes.join(' -> ')}`)
+  const response = extractResponseSnippet(error)
+  if (response) parts.push(`response: ${response}`)
+  return parts.length > 0 ? storedMessage(parts.join(' | ')) : null
+}
+
 /**
- * The metadata of `describeDiagnosticError`, plus the message and stack of a runtime failure,
- * scrubbed by `scrubDiagnosticText` and bounded in length.
- * A provider error keeps its stack but not its message, which can quote user content; V8 and
- * Bun repeat the message on the stack's first line, so it is removed there too. An ACP agent's
- * error answer keeps neither: its message is the agent's text, and its stack only the SDK's.
+ * The metadata of `describeDiagnosticError`, plus the scrubbed message (including cause chain
+ * and provider response snippet) and stack of a failure, bounded in length.
  */
 export function diagnosticErrorDetails(error: unknown): DiagnosticErrorDetails {
-  const info = describeDiagnosticError(error)
-  if (!(error instanceof Error) || error instanceof RequestError) {
+  const cause = RetryError.isInstance(error) ? error.lastError : error
+  const info = describeDiagnosticError(cause)
+  if (!(cause instanceof Error) || cause instanceof RequestError) {
+    const plain = extractPlainMessage(cause)
     return {
       ...info,
-      message: typeof error === 'string' ? storedMessage(error) : null,
+      message: plain ? storedMessage(plain) : null,
       stack: null
     }
   }
-  if (!mayQuoteContent(error)) {
+  if (!mayQuoteContent(cause)) {
     return {
       ...info,
-      message: storedMessage(error.message),
-      stack: error.stack ? storedStack(error.stack) : null
+      message: buildDetailedMessage(cause),
+      stack: cause.stack ? storedStack(cause.stack) : null
     }
   }
-  const stack = error.message ? error.stack?.replaceAll(error.message, REDACTED) : error.stack
+  const stack = cause.message ? cause.stack?.replaceAll(cause.message, REDACTED) : cause.stack
   return { ...info, message: null, stack: stack ? storedStack(stack) : null }
 }
 

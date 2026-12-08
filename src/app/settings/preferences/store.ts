@@ -7,6 +7,7 @@ import { DEFAULT_SNAPPING_PREFERENCES, type SnappingPreferences } from '@open-pe
 import { COMMENT_SORTS, type CommentSort } from '@open-pencil/scene-graph/comments'
 import { TOOLBAR_ALIGNS, TOOLBAR_SIDES } from '@open-pencil/vue/primitives/Toolbar'
 
+import { DEFAULT_REQUEST_RETRIES, resolveRequestRetryLimit } from '@/app/ai/reply/retry-limit'
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import { WEB_PAGE_SIZES, type WebPageSize } from '@/app/document/io/url/viewport'
 import { DEFAULT_TOOLBAR_DOCK, type ToolbarDock } from '@/app/editor/toolbar/dock'
@@ -178,6 +179,7 @@ export interface AppPreferences {
     reasoningDisplay: ReasoningDisplay
     processCollapse: ChatProcessCollapseLevel
     maxAgentSteps: number
+    requestRetries: number
     changePreviewSize: ChangePreviewSize
     /** Whether the view follows our AI agents while they work. */
     followAgents: boolean
@@ -235,6 +237,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     reasoningDisplay: 'collapsed',
     processCollapse: 'balanced',
     maxAgentSteps: DEFAULT_AGENT_STEPS,
+    requestRetries: DEFAULT_REQUEST_RETRIES,
     changePreviewSize: 'medium',
     followAgents: true,
     compactAutomatically: true,
@@ -308,6 +311,10 @@ const appPreferencesSchema = section({
     maxAgentSteps: v.fallback(
       v.pipe(v.unknown(), v.transform(resolveAgentStepLimit)),
       defaults.chat.maxAgentSteps
+    ),
+    requestRetries: v.fallback(
+      v.pipe(v.unknown(), v.transform(resolveRequestRetryLimit)),
+      defaults.chat.requestRetries
     ),
     changePreviewSize: v.fallback(
       v.picklist(CHANGE_PREVIEW_SIZES),

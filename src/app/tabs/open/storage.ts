@@ -1,6 +1,6 @@
 import { errorMessage } from '@open-pencil/std/errors'
 
-import { describeDiagnosticError, recordStorageFailure } from '@/app/diagnostics'
+import { diagnosticErrorDetails, recordStorageFailure } from '@/app/diagnostics'
 import { viewDiagnosticsAction } from '@/app/diagnostics/view'
 import { readFigDocument } from '@/app/document/io/fig'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
@@ -172,7 +172,7 @@ export async function openStorageDocumentInNewTab(
     succeeded = true
   } catch (error) {
     if (!load.signal.aborted) {
-      const diagnostic = describeDiagnosticError(error)
+      const diagnostic = diagnosticErrorDetails(error)
       load.fail({
         code: 'read-failed',
         message: errorMessage(error),

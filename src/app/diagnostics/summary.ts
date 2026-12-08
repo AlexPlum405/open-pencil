@@ -56,7 +56,7 @@ function text(value: DiagnosticValue | undefined): string | null {
 function errorDetail(attributes: DiagnosticAttributes): string | null {
   const name = text(attributes.errorName)
   const status = text(attributes.statusCode)
-  const message = text(attributes.message)
+  const message = text(attributes.message) ?? text(attributes.errorMessage)
   const label = name && status ? `${name} (${status})` : name
   if (label && message) return `${label}: ${message}`
   return message ?? label ?? text(attributes.errorCode)

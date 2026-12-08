@@ -2,7 +2,7 @@ import { MCP_AGENT_HEADER, OPEN_PENCIL_MCP_SERVER } from '@open-pencil/core/cons
 
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
+import { diagnosticErrorDetails, recordMCPConnectionFailure } from '@/app/diagnostics'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 
 import { enabledMCPConnections } from './store'
@@ -23,7 +23,7 @@ async function externalPiMCPServer(connection: MCPConnection): Promise<PiMCPServ
       if (!token) throw new Error('MCP connection needs a bearer token')
       headers.Authorization = `Bearer ${token}`
     } catch (error) {
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
+      recordMCPConnectionFailure({ operation: 'connect', ...diagnosticErrorDetails(error) })
       throw error
     }
   }

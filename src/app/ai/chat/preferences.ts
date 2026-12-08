@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 
+import { resolveRequestRetryLimit } from '@/app/ai/reply/retry-limit'
 import { resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import {
   appPreferences,
@@ -16,6 +17,16 @@ export const maxAgentSteps = computed({
     appPreferences.value = {
       ...appPreferences.value,
       chat: { ...appPreferences.value.chat, maxAgentSteps: resolveAgentStepLimit(value) }
+    }
+  }
+})
+
+export const requestRetries = computed({
+  get: () => resolveRequestRetryLimit(appPreferences.value.chat.requestRetries),
+  set: (value: number) => {
+    appPreferences.value = {
+      ...appPreferences.value,
+      chat: { ...appPreferences.value.chat, requestRetries: resolveRequestRetryLimit(value) }
     }
   }
 })

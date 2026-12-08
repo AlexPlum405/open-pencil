@@ -1,3 +1,5 @@
+import { params } from '@nanostores/i18n'
+
 /** What the chat says for each failure it classified, from a refused key to a cut-off call. */
 export const aiChatFailureDefaults = {
   chatAuthenticationFailed: 'Your provider API key is invalid or expired. Replace it in Settings.',
@@ -13,5 +15,10 @@ export const aiChatFailureDefaults = {
   chatRateLimited: 'The provider rate limit was reached. Wait a moment and try again.',
   chatRequestFailed: 'The model request failed. Check the provider settings and try again.',
   chatAgentNotInstalled:
-    'The coding agent is not installed. Install it in Settings, then try again.'
-}
+    'The coding agent is not installed. Install it in Settings, then try again.',
+  requestRetries: 'Retry attempts on failure',
+  requestRetriesCustom: 'Custom…',
+  requestRetriesHint:
+    'Maximum automatic retries when a model request fails or the response stream drops mid-reply (0 disables retries).',
+  requestRetriesRange: params('Enter a whole number from {min} to {max}.')
+} as const

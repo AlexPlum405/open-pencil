@@ -10,8 +10,14 @@ import {
   compactAutomatically,
   maxAgentSteps,
   reasoningDisplay,
+  requestRetries,
   tokenUsageDisplay
 } from '@/app/ai/chat/preferences'
+import {
+  REQUEST_RETRY_LIMIT_MAX,
+  REQUEST_RETRY_LIMIT_MIN,
+  resolveRequestRetryLimit
+} from '@/app/ai/reply/retry-limit'
 import { AGENT_STEP_LIMIT_MIN, AGENT_STEP_LIMIT_MAX } from '@/app/ai/reply/schema'
 import { resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
@@ -29,10 +35,15 @@ const ai = useMessages('ai')
 const automation = useMessages('automation')
 const settings = useMessages('settings')
 const stepPresets = [25, 50, 100, 200]
+const retryPresets = [0, 2, 3, 5, 8]
 const defaults = DEFAULT_APP_PREFERENCES.chat
 const defaultSteps = resolveAgentStepLimit(defaults.maxAgentSteps)
+const defaultRetries = resolveRequestRetryLimit(defaults.requestRetries)
 const limitMessage = computed(() =>
   ai.value.maxAgentStepsRange({ min: AGENT_STEP_LIMIT_MIN, max: AGENT_STEP_LIMIT_MAX })
+)
+const retryRangeMessage = computed(() =>
+  ai.value.requestRetriesRange({ min: REQUEST_RETRY_LIMIT_MIN, max: REQUEST_RETRY_LIMIT_MAX })
 )
 const options = computed(() => [
   { value: 'collapsed' as const, label: ai.value.reasoningCollapsed },
@@ -152,6 +163,24 @@ const processCollapseOptions = computed(() => [
           :label="ai.maxAgentSteps"
           :custom-label="ai.maxAgentStepsCustom"
           :range-message="limitMessage"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.requestRetries"
+        :description="ai.requestRetriesHint"
+        :modified="requestRetries !== defaultRetries"
+        class="max-sm:flex-col max-sm:items-stretch"
+        @reset="requestRetries = defaultRetries"
+      >
+        <PresetNumberField
+          v-model:number="requestRetries"
+          :presets="retryPresets"
+          :min="REQUEST_RETRY_LIMIT_MIN"
+          :max="REQUEST_RETRY_LIMIT_MAX"
+          :label="ai.requestRetries"
+          :custom-label="ai.requestRetriesCustom"
+          :range-message="retryRangeMessage"
+          data-test-id="settings-chat-request-retries"
         />
       </SettingsRow>
     </SettingsGroup>
