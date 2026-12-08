@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 
-import { buildDesignSystemBoard, type DesignSystemBoardStore } from '@/app/ai/uiux-packs/board'
+import {
+  buildDesignSystemBoard,
+  pickBoardAccentColor,
+  type DesignSystemBoardStore
+} from '@/app/ai/uiux-packs/board'
 import { BUILT_IN_UIUX_PACKS, searchUIUXComponents } from '@/app/ai/uiux-packs/catalog'
 import {
   buildUIUXPromptGuidance,
@@ -85,9 +89,13 @@ describe('local UI/UX packs', () => {
     const page = graph.getPages()[0]
     expect(page).toBeDefined()
     let renderCount = 0
+    let layoutCount = 0
     const store: DesignSystemBoardStore = {
       graph,
       state: { currentPageId: page.id },
+      runLayoutForNode: () => {
+        layoutCount += 1
+      },
       requestRender: () => {
         renderCount += 1
       }
@@ -123,10 +131,41 @@ describe('local UI/UX packs', () => {
 
     expect(result.frameName).toBe('Design System · Fintech Mobile')
     expect(result.componentCount).toBe(2)
+    expect(layoutCount).toBe(1)
     expect(renderCount).toBe(1)
     const root = graph.getNode(result.frameId)
     expect(root?.name).toBe('Design System · Fintech Mobile')
     expect(graph.getChildren(result.frameId).length).toBeGreaterThanOrEqual(4)
+
+    // Verify all TEXT nodes stretch to container width instead of defaulting to 100px narrow boxes.
+    const collectTexts = (
+      id: string,
+      out: ReturnType<typeof graph.getChildren> = []
+    ): ReturnType<typeof graph.getChildren> => {
+      for (const child of graph.getChildren(id)) {
+        if (child.type === 'TEXT') out.push(child)
+        collectTexts(child.id, out)
+      }
+      return out
+    }
+    const textNodes = collectTexts(result.frameId)
+    expect(textNodes.length).toBeGreaterThan(8)
+    for (const textNode of textNodes) {
+      expect(textNode.textAutoResize).toBe('HEIGHT')
+      expect(textNode.layoutAlignSelf).toBe('STRETCH')
+      expect(textNode.width).toBeGreaterThan(150)
+    }
+
+    // Verify light theme accent selection skips washed-out background tokens.
+    expect(
+      pickBoardAccentColor(
+        [
+          { name: 'Ground', hex: '#F5F7F6', role: 'Background' },
+          { name: 'Accent', hex: '#0F5B42', role: 'Primary brand green' }
+        ],
+        false
+      )
+    ).toBe('#0F5B42')
   })
 })
 

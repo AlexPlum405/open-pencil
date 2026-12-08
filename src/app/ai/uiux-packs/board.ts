@@ -5,6 +5,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 export interface DesignSystemBoardStore {
   graph: SceneGraph
   state: { currentPageId: string }
+  runLayoutForNode?(id: string): void
   requestRender(): void
 }
 
@@ -40,6 +41,103 @@ function solidStroke(hex: string, weight = 1, opacity = 1): Stroke[] {
   return [{ type: 'SOLID', color: parseColor(hex), weight, opacity, visible: true, align: 'INSIDE' }]
 }
 
+function relativeLuminance(hex: string): number {
+  const { r, g, b } = parseColor(hex)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function colorSaturation(hex: string): number {
+  const { r, g, b } = parseColor(hex)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  return max - min
+}
+
+function hasReadableContrast(hex: string, dark: boolean): boolean {
+  const lum = relativeLuminance(hex)
+  return dark ? lum >= 0.35 : lum <= 0.62
+}
+
+/** Picks a legible accent color from tokens, avoiding washed-out background swatches. */
+export function pickBoardAccentColor(
+  colors: readonly DesignSystemColorToken[],
+  dark: boolean
+): string {
+  const fallback = dark ? '#60A5FA' : '#2563EB'
+  const accentNamed = colors.find(
+    (token) =>
+      /(accent|primary|brand|action|cta|highlight)/i.test(`${token.name} ${token.role ?? ''}`) &&
+      hasReadableContrast(token.hex, dark)
+  )
+  if (accentNamed) return accentNamed.hex
+
+  let best: DesignSystemColorToken | null = null
+  let bestScore = -1
+  for (const token of colors) {
+    if (!hasReadableContrast(token.hex, dark)) continue
+    const score = colorSaturation(token.hex)
+    if (score > bestScore) {
+      bestScore = score
+      best = token
+    }
+  }
+  return best && bestScore >= 0.15 ? best.hex : fallback
+}
+
+/** Estimates wrapped text height accounting for wider CJK glyphs before Taffy/CanvasKit layout. */
+function estimateWrappedHeight(
+  text: string,
+  width: number,
+  fontSize: number,
+  lineHeight: number
+): number {
+  const safeWidth = Math.max(width, fontSize * 2)
+  let totalLines = 0
+  for (const paragraph of text.split('\n')) {
+    if (paragraph.length === 0) {
+      totalLines += 1
+      continue
+    }
+    let visualUnits = 0
+    for (const ch of paragraph) {
+      visualUnits += ch.charCodeAt(0) > 0x2e80 ? 1.05 : 0.56
+    }
+    const linePx = visualUnits * fontSize
+    totalLines += Math.max(1, Math.ceil(linePx / safeWidth))
+  }
+  return Math.max(lineHeight, totalLines * lineHeight)
+}
+
+function addWrappedText(
+  graph: SceneGraph,
+  parentId: string,
+  opts: {
+    name: string
+    text: string
+    width: number
+    fontSize: number
+    fontWeight: number
+    color: string
+    lineHeightMultiplier?: number
+  }
+): void {
+  const lineHeight = Math.round(opts.fontSize * (opts.lineHeightMultiplier ?? 1.45))
+  const height = estimateWrappedHeight(opts.text, opts.width, opts.fontSize, lineHeight)
+  graph.createNode('TEXT', parentId, {
+    name: opts.name,
+    text: opts.text,
+    width: opts.width,
+    height,
+    fontFamily: 'Inter',
+    fontSize: opts.fontSize,
+    fontWeight: opts.fontWeight,
+    lineHeight: { value: lineHeight, unit: 'PIXELS' },
+    textAutoResize: 'HEIGHT',
+    layoutAlignSelf: 'STRETCH',
+    fills: solidFill(opts.color)
+  })
+}
+
 function computeBoardOrigin(
   store: DesignSystemBoardStore,
   pageId: string,
@@ -71,9 +169,11 @@ export function buildDesignSystemBoard(
   const border = dark ? '#262936' : '#E4E4E7'
   const fg = dark ? '#F4F4F5' : '#09090B'
   const muted = dark ? '#A1A1AA' : '#52525B'
-  const accent = input.colors[0]?.hex || '#3B82F6'
+  const accent = pickBoardAccentColor(input.colors, dark)
 
   const boardWidth = 960
+  const padding = 36
+  const innerWidth = boardWidth - padding * 2
   const origin = computeBoardOrigin(store, pageId, boardWidth)
   const frameName = `Design System · ${input.title}`
 
@@ -82,141 +182,156 @@ export function buildDesignSystemBoard(
     x: origin.x,
     y: origin.y,
     width: boardWidth,
-    height: 760,
+    height: 800,
     fills: solidFill(bg),
     strokes: solidStroke(border),
     cornerRadius: 20,
     layoutMode: 'VERTICAL',
     primaryAxisSizing: 'HUG',
     counterAxisSizing: 'FIXED',
-    paddingTop: 36,
-    paddingRight: 36,
-    paddingBottom: 36,
-    paddingLeft: 36,
+    paddingTop: padding,
+    paddingRight: padding,
+    paddingBottom: padding,
+    paddingLeft: padding,
     itemSpacing: 28
   })
 
   // Header
   const header = store.graph.createNode('FRAME', root.id, {
     name: 'Header',
-    width: boardWidth - 72,
-    height: 80,
+    width: innerWidth,
+    height: 100,
     fills: [],
     layoutMode: 'VERTICAL',
     primaryAxisSizing: 'HUG',
     counterAxisSizing: 'FIXED',
+    layoutAlignSelf: 'STRETCH',
     itemSpacing: 8
   })
-  store.graph.createNode('TEXT', header.id, {
+  addWrappedText(store.graph, header.id, {
     name: 'Eyebrow',
     text: 'DESIGN SYSTEM & UI/UX SPECIFICATION',
-    fontFamily: 'Inter',
+    width: innerWidth,
     fontSize: 11,
     fontWeight: 600,
-    fills: solidFill(accent)
+    color: accent,
+    lineHeightMultiplier: 1.35
   })
-  store.graph.createNode('TEXT', header.id, {
+  addWrappedText(store.graph, header.id, {
     name: 'Title',
     text: input.title,
-    fontFamily: 'Inter',
+    width: innerWidth,
     fontSize: 28,
     fontWeight: 700,
-    fills: solidFill(fg)
+    color: fg,
+    lineHeightMultiplier: 1.28
   })
-  store.graph.createNode('TEXT', header.id, {
+  addWrappedText(store.graph, header.id, {
     name: 'Direction',
     text: input.aestheticDirection,
-    fontFamily: 'Inter',
+    width: innerWidth,
     fontSize: 13,
     fontWeight: 400,
-    fills: solidFill(muted)
+    color: muted,
+    lineHeightMultiplier: 1.55
   })
 
-  // Color Palette Row
+  // Color Palette Grid (4 columns for crisp breathing room)
   if (input.colors.length > 0) {
     const colorSection = store.graph.createNode('FRAME', root.id, {
       name: 'Color Tokens',
-      width: boardWidth - 72,
-      height: 120,
+      width: innerWidth,
+      height: 140,
       fills: [],
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED',
+      layoutAlignSelf: 'STRETCH',
       itemSpacing: 12
     })
-    store.graph.createNode('TEXT', colorSection.id, {
+    addWrappedText(store.graph, colorSection.id, {
       name: 'Colors Heading',
       text: 'Color Palette',
-      fontFamily: 'Inter',
+      width: innerWidth,
       fontSize: 14,
       fontWeight: 600,
-      fills: solidFill(fg)
+      color: fg
     })
     const swatchRow = store.graph.createNode('FRAME', colorSection.id, {
       name: 'Swatches',
-      width: boardWidth - 72,
-      height: 92,
+      width: innerWidth,
+      height: 110,
       fills: [],
       layoutMode: 'HORIZONTAL',
       layoutWrap: 'WRAP',
       primaryAxisSizing: 'FIXED',
       counterAxisSizing: 'HUG',
+      layoutAlignSelf: 'STRETCH',
       itemSpacing: 12,
       counterAxisSpacing: 12
     })
+    const swatchCardW = Math.floor((innerWidth - 12 * 3) / 4)
+    const swatchInnerW = swatchCardW - 20
     for (const token of input.colors.slice(0, 8)) {
       const swatchCard = store.graph.createNode('FRAME', swatchRow.id, {
         name: `Swatch ${token.name}`,
-        width: 138,
-        height: 92,
+        width: swatchCardW,
+        height: 108,
         fills: solidFill(cardBg),
         strokes: solidStroke(border),
         cornerRadius: 12,
         layoutMode: 'VERTICAL',
         primaryAxisSizing: 'HUG',
         counterAxisSizing: 'FIXED',
-        paddingTop: 8,
-        paddingRight: 8,
-        paddingBottom: 10,
-        paddingLeft: 8,
+        paddingTop: 10,
+        paddingRight: 10,
+        paddingBottom: 12,
+        paddingLeft: 10,
         itemSpacing: 6
       })
       store.graph.createNode('RECTANGLE', swatchCard.id, {
         name: 'Color Chip',
-        width: 122,
-        height: 40,
+        width: swatchInnerW,
+        height: 44,
         cornerRadius: 8,
+        layoutAlignSelf: 'STRETCH',
         fills: solidFill(token.hex),
         strokes: solidStroke(border, 1, 0.5)
       })
-      store.graph.createNode('TEXT', swatchCard.id, {
+      addWrappedText(store.graph, swatchCard.id, {
         name: 'Token Name',
         text: token.name,
-        fontFamily: 'Inter',
+        width: swatchInnerW,
         fontSize: 12,
         fontWeight: 600,
-        fills: solidFill(fg)
+        color: fg,
+        lineHeightMultiplier: 1.35
       })
-      store.graph.createNode('TEXT', swatchCard.id, {
+      addWrappedText(store.graph, swatchCard.id, {
         name: 'Token Hex',
         text: token.role ? `${token.hex} · ${token.role}` : token.hex,
-        fontFamily: 'Inter',
-        fontSize: 10,
+        width: swatchInnerW,
+        fontSize: 11,
         fontWeight: 400,
-        fills: solidFill(muted)
+        color: muted,
+        lineHeightMultiplier: 1.45
       })
     }
   }
 
-  // Typography & Surface Rules
+  // Typography & Surface Rules (2 columns)
+  const twoColW = Math.floor((innerWidth - 14) / 2)
+  const twoColInnerW = twoColW - 32
   const rulesRow = store.graph.createNode('FRAME', root.id, {
     name: 'Typography & Surface Rules',
-    width: boardWidth - 72,
-    height: 90,
+    width: innerWidth,
+    height: 120,
     fills: [],
     layoutMode: 'HORIZONTAL',
     primaryAxisSizing: 'FIXED',
     counterAxisSizing: 'HUG',
+    counterAxisAlign: 'MIN',
+    layoutAlignSelf: 'STRETCH',
     itemSpacing: 14
   })
   for (const [label, body] of [
@@ -225,122 +340,131 @@ export function buildDesignSystemBoard(
   ] as const) {
     const ruleCard = store.graph.createNode('FRAME', rulesRow.id, {
       name: label,
-      width: (boardWidth - 72 - 14) / 2,
-      height: 84,
+      width: twoColW,
+      height: 110,
       fills: solidFill(cardBg),
       strokes: solidStroke(border),
       cornerRadius: 12,
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED',
-      paddingTop: 14,
+      paddingTop: 16,
       paddingRight: 16,
-      paddingBottom: 14,
+      paddingBottom: 16,
       paddingLeft: 16,
-      itemSpacing: 6
+      itemSpacing: 8
     })
-    store.graph.createNode('TEXT', ruleCard.id, {
+    addWrappedText(store.graph, ruleCard.id, {
       name: `${label} Label`,
       text: label,
-      fontFamily: 'Inter',
-      fontSize: 12,
+      width: twoColInnerW,
+      fontSize: 13,
       fontWeight: 600,
-      fills: solidFill(fg)
+      color: fg,
+      lineHeightMultiplier: 1.35
     })
-    store.graph.createNode('TEXT', ruleCard.id, {
+    addWrappedText(store.graph, ruleCard.id, {
       name: `${label} Body`,
       text: body,
-      fontFamily: 'Inter',
+      width: twoColInnerW,
       fontSize: 12,
       fontWeight: 400,
-      fills: solidFill(muted)
+      color: muted,
+      lineHeightMultiplier: 1.55
     })
   }
 
-  // Selected Local UI/UX Components Grid
+  // Selected Local UI/UX Components Grid (2 columns)
   const compSection = store.graph.createNode('FRAME', root.id, {
     name: 'Selected UI/UX Components',
-    width: boardWidth - 72,
-    height: 200,
+    width: innerWidth,
+    height: 220,
     fills: [],
     layoutMode: 'VERTICAL',
     primaryAxisSizing: 'HUG',
     counterAxisSizing: 'FIXED',
+    layoutAlignSelf: 'STRETCH',
     itemSpacing: 12
   })
-  store.graph.createNode('TEXT', compSection.id, {
+  addWrappedText(store.graph, compSection.id, {
     name: 'Components Heading',
     text: `Selected Local UI & UX Components (${input.components.length})`,
-    fontFamily: 'Inter',
+    width: innerWidth,
     fontSize: 14,
     fontWeight: 600,
-    fills: solidFill(fg)
+    color: fg
   })
   const compGrid = store.graph.createNode('FRAME', compSection.id, {
     name: 'Component Cards',
-    width: boardWidth - 72,
-    height: 160,
+    width: innerWidth,
+    height: 180,
     fills: [],
     layoutMode: 'HORIZONTAL',
     layoutWrap: 'WRAP',
     primaryAxisSizing: 'FIXED',
     counterAxisSizing: 'HUG',
+    counterAxisAlign: 'MIN',
+    layoutAlignSelf: 'STRETCH',
     itemSpacing: 14,
     counterAxisSpacing: 14
   })
 
-  const cardW = (boardWidth - 72 - 14) / 2
   for (const item of input.components.slice(0, 12)) {
     const card = store.graph.createNode('FRAME', compGrid.id, {
       name: `${item.packName} · ${item.componentName}`,
-      width: cardW,
-      height: 112,
+      width: twoColW,
+      height: 136,
       fills: solidFill(cardBg),
       strokes: solidStroke(border),
       cornerRadius: 12,
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED',
-      paddingTop: 14,
+      paddingTop: 16,
       paddingRight: 16,
-      paddingBottom: 14,
+      paddingBottom: 16,
       paddingLeft: 16,
       itemSpacing: 6
     })
-    store.graph.createNode('TEXT', card.id, {
+    addWrappedText(store.graph, card.id, {
       name: 'Source Pack',
       text: `${item.packName} · ${item.kind}`,
-      fontFamily: 'Inter',
-      fontSize: 10,
+      width: twoColInnerW,
+      fontSize: 11,
       fontWeight: 600,
-      fills: solidFill(accent)
+      color: accent,
+      lineHeightMultiplier: 1.35
     })
-    store.graph.createNode('TEXT', card.id, {
+    addWrappedText(store.graph, card.id, {
       name: 'Component Name',
       text: item.componentName,
-      fontFamily: 'Inter',
+      width: twoColInnerW,
       fontSize: 14,
       fontWeight: 600,
-      fills: solidFill(fg)
+      color: fg,
+      lineHeightMultiplier: 1.35
     })
-    store.graph.createNode('TEXT', card.id, {
+    addWrappedText(store.graph, card.id, {
       name: 'Usage',
       text: `Where: ${item.usage}`,
-      fontFamily: 'Inter',
+      width: twoColInnerW,
       fontSize: 12,
       fontWeight: 400,
-      fills: solidFill(muted)
+      color: muted,
+      lineHeightMultiplier: 1.5
     })
-    store.graph.createNode('TEXT', card.id, {
+    addWrappedText(store.graph, card.id, {
       name: 'Interaction',
       text: `UX/Motion: ${item.interactionSpec}`,
-      fontFamily: 'Inter',
+      width: twoColInnerW,
       fontSize: 11,
       fontWeight: 400,
-      fills: solidFill(muted)
+      color: muted,
+      lineHeightMultiplier: 1.5
     })
   }
 
+  store.runLayoutForNode?.(root.id)
   store.requestRender()
   return { frameId: root.id, frameName, componentCount: input.components.length }
 }
