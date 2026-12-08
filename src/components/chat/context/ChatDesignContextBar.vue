@@ -162,42 +162,49 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
       </div>
     </div>
 
-    <!-- Compact wrapping toolbar: Style / DESIGN.md · UI/UX Kits · Design Memory · Team · Explore xN -->
-    <div class="flex flex-wrap items-center gap-1 py-0.5">
-      <ChatDesignSystemPopover :document-key="documentKey" />
-      <ChatUIUXPacksPopover />
-      <ChatDesignMemoryPopover :document-key="documentKey" />
+    <!-- Single-row sleek toolbar: Style · Kits · Memory | Team · Explore -->
+    <div class="@container flex h-7 min-w-0 items-center justify-between gap-1">
+      <div class="flex min-w-0 items-center gap-0.5">
+        <ChatDesignSystemPopover :document-key="documentKey" />
+        <ChatUIUXPacksPopover />
+        <ChatDesignMemoryPopover :document-key="documentKey" />
+      </div>
 
-      <div class="ms-auto flex shrink-0 items-center gap-1">
+      <span class="h-3 w-px shrink-0 bg-border/60" aria-hidden="true" />
+
+      <div class="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           data-test-id="chat-team-toggle"
           :aria-pressed="teamParallelMode"
           :aria-label="ai.teamModeAria"
-          class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+          class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
           :class="
             teamParallelMode
-              ? 'border-border/80 bg-panel-secondary text-surface'
-              : 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
+              ? 'bg-panel-secondary text-surface'
+              : 'text-muted hover:bg-hover/70 hover:text-surface'
           "
           @click="setTeamParallelMode(!teamParallelMode)"
         >
           <icon-ph-users-three class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{{ ai.teamModeTrigger }}</span>
+          <span class="hidden @[19rem]:inline">{{ ai.teamModeTrigger }}</span>
         </button>
 
-        <div class="inline-flex shrink-0 items-center">
+        <div
+          class="inline-flex shrink-0 items-center rounded-md transition-colors duration-150"
+          :class="exploreConfig.enabled ? 'bg-panel-secondary' : ''"
+        >
           <button
             type="button"
             data-test-id="chat-explore-toggle"
             :aria-pressed="exploreConfig.enabled"
             :aria-label="ai.exploreModeAria"
-            class="inline-flex h-6 shrink-0 items-center gap-1 border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
-            :class="[
+            class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+            :class="
               exploreConfig.enabled
-                ? 'rounded-s-md border-border/80 bg-panel-secondary text-surface'
-                : 'rounded-md border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
-            ]"
+                ? 'text-surface'
+                : 'text-muted hover:bg-hover/70 hover:text-surface'
+            "
             @click="toggleExplore"
           >
             <icon-ph-squares-four class="size-3.5 shrink-0" aria-hidden="true" />
@@ -208,7 +215,7 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
             type="button"
             data-test-id="chat-explore-count"
             :aria-label="ai.exploreCountAria({ count: exploreConfig.count })"
-            class="inline-flex h-6 shrink-0 items-center rounded-e-md border border-s-0 border-border/80 bg-canvas px-1.5 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
+            class="inline-flex h-6 shrink-0 items-center rounded-e-md border-s border-border/60 px-1 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
             @click="cycleExploreCount"
           >
             ×{{ exploreConfig.count }}

@@ -209,11 +209,11 @@ function exportCanvasToDesignMd(): void {
         data-test-id="chat-design-system-trigger"
         :aria-label="ai.designSystemAria"
         :data-active="isActive || undefined"
-        class="inline-flex h-6 max-w-36 shrink-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+        class="inline-flex h-6 max-w-24 min-w-0 items-center gap-1 rounded-md px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
         :class="
           isActive
-            ? 'border-border/80 bg-panel-secondary text-surface'
-            : 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
+            ? 'bg-panel-secondary text-surface'
+            : 'text-muted hover:bg-hover/70 hover:text-surface'
         "
       >
         <span
