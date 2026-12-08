@@ -34,6 +34,8 @@ export const aiChatFailureDefaults = {
     'Wait for your confirmation on the Design System board before AI starts drawing product screens.',
   dsBannerPending: params('Design System ready: {title}'),
   dsBannerFocus: 'Inspect board',
+  dsBannerPlayMotion: 'Preview motion',
+  dsBannerPauseMotion: 'Pause motion',
   dsBannerConfirm: 'Confirm & draw screens',
   dsBannerConfirmPrompt:
     'I have reviewed and approved the Design System board on the canvas. Please proceed to draw all product screens strictly following the locked palette, typography, surface rules, and selected local UI/UX components, and wire interactive overlays/transitions with set_interaction.',

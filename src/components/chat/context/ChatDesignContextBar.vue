@@ -45,6 +45,14 @@ const pendingDesignSystem = computed(() => {
   return contract
 })
 
+const isBoardMotionPlaying = computed(() => {
+  const tab = activeTab.value
+  const contract = pendingDesignSystem.value
+  if (tab?.kind !== 'document' || !contract) return false
+  const playhead = tab.store.state.motionPlayhead
+  return Boolean(playhead?.playing && playhead.frameId === contract.boardFrameId)
+})
+
 function focusDesignSystemBoard(): void {
   const contract = pendingDesignSystem.value
   const store = getActiveEditorStoreOrNull()
@@ -52,6 +60,18 @@ function focusDesignSystemBoard(): void {
   if (!store.graph.getNode(contract.boardFrameId)) return
   store.select([contract.boardFrameId])
   store.zoomToSelection()
+}
+
+function toggleDesignSystemMotion(): void {
+  const contract = pendingDesignSystem.value
+  const store = getActiveEditorStoreOrNull()
+  if (!contract || !store) return
+  if (!store.graph.getNode(contract.boardFrameId)) return
+  if (isBoardMotionPlaying.value) {
+    store.clearMotionPlayhead()
+  } else {
+    store.playMotion(contract.boardFrameId)
+  }
 }
 
 function approveDesignSystem(): void {
@@ -112,6 +132,14 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
         </span>
       </div>
       <div class="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          data-test-id="chat-ds-motion-btn"
+          class="rounded-md border border-border bg-canvas px-2 py-0.5 text-4xs font-medium text-muted transition-colors hover:bg-hover hover:text-surface"
+          @click="toggleDesignSystemMotion"
+        >
+          {{ isBoardMotionPlaying ? ai.dsBannerPauseMotion : ai.dsBannerPlayMotion }}
+        </button>
         <button
           type="button"
           data-test-id="chat-ds-focus-btn"

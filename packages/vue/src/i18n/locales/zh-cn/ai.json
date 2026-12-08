@@ -647,6 +647,8 @@
   "uiuxPacksConfirmBeforeDrawHint": "画完 Design System 规范板后先暂停，待你审阅确认或微调后再开始画具体页面。",
   "dsBannerPending": "Design System 已就绪：{title}",
   "dsBannerFocus": "查看画板",
+  "dsBannerPlayMotion": "播放动效",
+  "dsBannerPauseMotion": "暂停动效",
   "dsBannerConfirm": "确认并开始画页面",
   "dsBannerConfirmPrompt": "我已确认画布上的 Design System 规范板。请严格按照已锁定的色板、字体字阶、圆角表面规则和选定的本地 UI/UX 组件开始绘制产品页面，并用 set_interaction 连好原型交互。",
   "uiuxPacksCategoryMicro": "微交互与物理动效",
