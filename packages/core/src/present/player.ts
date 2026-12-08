@@ -32,6 +32,8 @@ export interface PlayerScene {
   islands?: ReadonlySet<string>
   /** The layers the slides' timelines animate, as they are drawn at the moment. */
   motion?: Map<string, AnimatedLayer>
+  /** Canvas clear color behind slides; defaults to opaque black. */
+  background?: 'black' | 'transparent'
 }
 
 /**

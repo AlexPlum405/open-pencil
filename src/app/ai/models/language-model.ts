@@ -26,7 +26,14 @@ export function resolveLanguageModelID(
 }
 
 function desktopFetch(): FetchFunction | undefined {
-  return isTauri() ? tauriFetch : undefined
+  if (!isTauri()) return undefined
+  // Disable transparent compression on AI streaming requests so proxies do not gzip-buffer or
+  // truncate SSE streams (which causes reqwest "error decoding response body" mid-stream).
+  return (input, init) => {
+    const headers = new Headers(init?.headers)
+    if (!headers.has('accept-encoding')) headers.set('accept-encoding', 'identity')
+    return tauriFetch(input, { ...init, headers })
+  }
 }
 
 /**

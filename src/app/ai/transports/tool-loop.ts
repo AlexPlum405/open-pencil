@@ -128,20 +128,28 @@ function markStreamFailureRetryable<T>(stream: ReadableStream<T>): ReadableStrea
         }
       } catch (error) {
         release()
-        if (APICallError.isInstance(error) && !error.isRetryable && isRetryableStreamFailure(error)) {
-          controller.error(
-            new APICallError({
-              message: error.message,
-              url: error.url,
-              requestBodyValues: error.requestBodyValues,
-              statusCode: error.statusCode,
-              responseHeaders: error.responseHeaders,
-              responseBody: error.responseBody,
-              isRetryable: true,
-              cause: error.cause,
-              data: error.data
-            })
-          )
+        if (
+          (APICallError.isInstance(error) && (error.isRetryable || isRetryableStreamFailure(error))) ||
+          (error instanceof TypeError && /fetch failed|network/i.test(error.message))
+        ) {
+          const retryableError =
+            APICallError.isInstance(error) && !error.isRetryable
+              ? new APICallError({
+                  message: error.message,
+                  url: error.url,
+                  requestBodyValues: error.requestBodyValues,
+                  statusCode: error.statusCode,
+                  responseHeaders: error.responseHeaders,
+                  responseBody: error.responseBody,
+                  isRetryable: true,
+                  cause: error.cause,
+                  data: error.data
+                })
+              : error
+          // AI SDK's `streamRetries` only retries `{ type: 'error' }` stream parts; calling
+          // `controller.error()` aborts the stream without triggering a retry.
+          controller.enqueue({ type: 'error', error: retryableError } as T)
+          controller.close()
           return
         }
         controller.error(error)

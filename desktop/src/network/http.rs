@@ -167,10 +167,10 @@ fn build_single_client(
 ) -> Result<reqwest::Client, ProxyHttpError> {
     let mut client = reqwest::Client::builder()
         .redirect(redirect_policy(follow_redirects, public_only))
-        // An idle limit, not a total one: a streamed model response can run for
-        // minutes while still delivering bytes. Callers cap the total with timeout_ms.
+        // An idle limit, not a total one: a streamed model response can pause for over a minute
+        // during large-context prefill or reasoning before emitting the next chunk.
         .connect_timeout(Duration::from_secs(30))
-        .read_timeout(Duration::from_secs(30));
+        .read_timeout(Duration::from_secs(180));
 
     if public_only {
         // A proxy would resolve names itself, out of the resolver's reach.
@@ -273,9 +273,22 @@ impl ProxyHttpError {
     fn network(error: reqwest::Error) -> Self {
         Self {
             network: true,
-            message: error.to_string(),
+            message: format_reqwest_error(&error),
         }
     }
+}
+
+fn format_reqwest_error(error: &reqwest::Error) -> String {
+    let mut parts = vec![error.to_string()];
+    let mut current = std::error::Error::source(error);
+    while let Some(source) = current {
+        let text = source.to_string();
+        if !text.is_empty() && parts.last().is_none_or(|prev| prev != &text) {
+            parts.push(text);
+        }
+        current = source.source();
+    }
+    parts.join(": ")
 }
 
 /// The end of a body on the request's channel; chunks before it are raw bytes.

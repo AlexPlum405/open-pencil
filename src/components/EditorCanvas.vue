@@ -43,6 +43,7 @@ import { appRuntimeConfig } from '@/app/runtime/config'
 import { appPreferences } from '@/app/settings/preferences/store'
 import CanvasEyedropperLoupe from '@/components/canvas/CanvasEyedropperLoupe.vue'
 import CanvasMinimap from '@/components/canvas/minimap/CanvasMinimap.vue'
+import PrototypeFlowsLayer from '@/components/canvas/PrototypeFlowsLayer.vue'
 import CommentsLayer from '@/components/comments/CommentsLayer.vue'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
 import SelectionToolbar from '@/components/figjam/SelectionToolbar.vue'
@@ -447,6 +448,7 @@ const cursor = computed(() =>
           @stop="followView.stop"
         />
         <CommentsLayer v-if="isActivePane" :canvas-el="canvasRef" :drawn="drawnView" />
+        <PrototypeFlowsLayer v-if="isActivePane" :view="overlayView" />
         <CanvasMinimap v-if="minimapShown" :view="paneView" :area="area" />
         <PreparationOverlay
           v-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"

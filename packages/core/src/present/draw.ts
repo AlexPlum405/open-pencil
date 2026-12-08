@@ -43,7 +43,7 @@ export function drawPresentation(r: SkiaRenderer, graph: SceneGraph, scene: Play
   const screen = r.surface.getCanvas()
   const documentSurface = documentSurfaceFor(r)
   const canvas = documentSurface?.getCanvas() ?? screen
-  canvas.clear(r.ck.BLACK)
+  canvas.clear(scene.background === 'transparent' ? r.ck.TRANSPARENT : r.ck.BLACK)
   const overlays = {
     playing: true,
     layerMotion: scene.layers,

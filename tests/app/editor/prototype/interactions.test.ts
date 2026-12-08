@@ -3,11 +3,15 @@ import { describe, expect, test } from 'bun:test'
 import { createPrototypeTools } from '@/app/ai/prototype/tools'
 import {
   collectHotspotsInFrame,
+  collectPrototypeConnections,
   framesHaveInteractions,
   hitTestInteractiveNode,
   isSafePrototypeURL,
   readClickInteraction,
-  setNodeInteractions
+  readNodeInteractions,
+  reverseTransition,
+  setNodeInteractions,
+  upsertNodeInteraction
 } from '@/app/editor/prototype/interactions'
 import { createEditorStore } from '@/app/editor/session/create'
 
@@ -48,13 +52,14 @@ describe('prototype interactions', () => {
     expect(framesHaveInteractions(store.graph, [screenA.id, screenB.id])).toBe(false)
 
     setNodeInteractions(store, button.id, [
-      { trigger: 'ON_CLICK', action: 'NAVIGATE', destinationId: screenB.id }
+      { trigger: 'ON_CLICK', action: 'NAVIGATE', destinationId: screenB.id, transition: 'SLIDE_LEFT' }
     ])
 
     expect(readClickInteraction(store.graph.getNode(button.id))).toEqual({
       trigger: 'ON_CLICK',
       action: 'NAVIGATE',
-      destinationId: screenB.id
+      destinationId: screenB.id,
+      transition: 'SLIDE_LEFT'
     })
     expect(framesHaveInteractions(store.graph, [screenA.id, screenB.id])).toBe(true)
 
@@ -69,11 +74,84 @@ describe('prototype interactions', () => {
 
     // Hotspot coordinates are relative to the root frame.
     expect(collectHotspotsInFrame(store.graph, screenA.id)).toEqual([
-      { nodeId: button.id, x: 24, y: 120, width: 160, height: 44 }
+      { nodeId: button.id, x: 24, y: 120, width: 160, height: 44, triggers: ['ON_CLICK'] }
     ])
 
     store.undoAction()
     expect(readClickInteraction(store.graph.getNode(button.id))).toBeNull()
+  })
+
+  test('supports ON_CLICK + ON_HOVER coexistence, OPEN_OVERLAY, and canvas flow connections', () => {
+    const store = createEditorStore()
+    const pageId = store.state.currentPageId
+    const home = store.graph.createNode('FRAME', pageId, {
+      name: 'Home',
+      x: 0,
+      y: 0,
+      width: 390,
+      height: 844
+    })
+    const detail = store.graph.createNode('FRAME', pageId, {
+      name: 'Detail',
+      x: 500,
+      y: 0,
+      width: 390,
+      height: 844
+    })
+    const tooltip = store.graph.createNode('FRAME', pageId, {
+      name: 'Tooltip',
+      x: 500,
+      y: 900,
+      width: 200,
+      height: 80
+    })
+    const btn = store.graph.createNode('FRAME', home.id, {
+      name: 'Info Button',
+      x: 40,
+      y: 100,
+      width: 120,
+      height: 40
+    })
+
+    upsertNodeInteraction(store, btn.id, {
+      trigger: 'ON_CLICK',
+      action: 'NAVIGATE',
+      destinationId: detail.id,
+      transition: 'DISSOLVE'
+    })
+    upsertNodeInteraction(store, btn.id, {
+      trigger: 'ON_HOVER',
+      action: 'OPEN_OVERLAY',
+      destinationId: tooltip.id,
+      overlayPosition: 'CENTER',
+      overlayBackdrop: false,
+      closeOnOutsideClick: true
+    })
+
+    expect(readNodeInteractions(store.graph.getNode(btn.id))).toHaveLength(2)
+
+    const clickHit = hitTestInteractiveNode(store.graph, home.id, 60, 120, 'ON_CLICK')
+    const hoverHit = hitTestInteractiveNode(store.graph, home.id, 60, 120, 'ON_HOVER')
+    expect(clickHit?.interaction.action).toBe('NAVIGATE')
+    expect(hoverHit?.interaction.action).toBe('OPEN_OVERLAY')
+    expect(hoverHit?.interaction.destinationId).toBe(tooltip.id)
+
+    const connections = collectPrototypeConnections(store.graph, pageId)
+    expect(connections).toHaveLength(2)
+    expect(connections.map((c) => `${c.trigger}:${c.action}:${c.destinationFrameId}`)).toEqual([
+      `ON_CLICK:NAVIGATE:${detail.id}`,
+      `ON_HOVER:OPEN_OVERLAY:${tooltip.id}`
+    ])
+  })
+
+  test('computes inverse transitions for back navigation', () => {
+    expect(reverseTransition('SLIDE_LEFT')).toBe('SLIDE_RIGHT')
+    expect(reverseTransition('SLIDE_RIGHT')).toBe('SLIDE_LEFT')
+    expect(reverseTransition('SLIDE_UP')).toBe('SLIDE_DOWN')
+    expect(reverseTransition('SLIDE_DOWN')).toBe('SLIDE_UP')
+    expect(reverseTransition('DISSOLVE')).toBe('DISSOLVE')
+    expect(reverseTransition('INSTANT')).toBe('INSTANT')
+    expect(reverseTransition(undefined)).toBe('INSTANT')
   })
 
   test('validates safe external URLs', () => {
@@ -84,7 +162,7 @@ describe('prototype interactions', () => {
     expect(isSafePrototypeURL('')).toBe(false)
   })
 
-  test('AI set_interaction and list_interactions tools wire and inspect flows', async () => {
+  test('AI set_interaction and list_interactions tools wire overlays, transitions, and hover', async () => {
     const store = createEditorStore()
     const pageId = store.state.currentPageId
     const home = store.graph.createNode('FRAME', pageId, {
@@ -94,15 +172,15 @@ describe('prototype interactions', () => {
       width: 390,
       height: 844
     })
-    const settings = store.graph.createNode('FRAME', pageId, {
-      name: 'Settings',
+    const modal = store.graph.createNode('FRAME', pageId, {
+      name: 'Confirm Modal',
       x: 440,
       y: 0,
-      width: 390,
-      height: 844
+      width: 320,
+      height: 240
     })
-    const navBtn = store.graph.createNode('FRAME', home.id, {
-      name: 'Settings Button',
+    const openBtn = store.graph.createNode('FRAME', home.id, {
+      name: 'Open Modal Button',
       x: 20,
       y: 20,
       width: 100,
@@ -115,10 +193,17 @@ describe('prototype interactions', () => {
     if (!setExecute || !listExecute) throw new Error('Expected tool execute functions')
 
     const res = await setExecute(
-      { nodeId: navBtn.id, action: 'NAVIGATE', destinationId: settings.id },
+      {
+        nodeId: openBtn.id,
+        trigger: 'ON_CLICK',
+        action: 'OPEN_OVERLAY',
+        destinationId: modal.id,
+        overlayPosition: 'BOTTOM_CENTER',
+        overlayBackdrop: true
+      },
       { toolCallId: 't1', messages: [] }
     )
-    expect(res).toMatchObject({ ok: true, destinationId: settings.id })
+    expect(res).toMatchObject({ ok: true, destinationId: modal.id })
 
     const listed = await listExecute({}, { toolCallId: 't2', messages: [] })
     expect(listed).toMatchObject({
@@ -126,8 +211,17 @@ describe('prototype interactions', () => {
       interactions: [
         {
           frameId: home.id,
-          nodeId: navBtn.id,
-          interaction: { trigger: 'ON_CLICK', action: 'NAVIGATE', destinationId: settings.id }
+          nodeId: openBtn.id,
+          interactions: [
+            {
+              trigger: 'ON_CLICK',
+              action: 'OPEN_OVERLAY',
+              destinationId: modal.id,
+              overlayPosition: 'BOTTOM_CENTER',
+              overlayBackdrop: true,
+              closeOnOutsideClick: true
+            }
+          ]
         }
       ]
     })
