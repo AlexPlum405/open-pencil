@@ -34,6 +34,7 @@ import { SUBAGENT_PART, type SubagentTranscript } from '@/app/ai/chat/subagents'
 import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
 import { createAppLogTools, APP_LOG_TOOL_NAMES } from '@/app/ai/diagnostics/logs-tool'
+import { createPrototypeTools, PROTOTYPE_TOOL_NAMES } from '@/app/ai/prototype/tools'
 import { promptCachingOptions } from '@/app/ai/models/caching'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/reasoning/settings'
 import type { ThinkingLevel } from '@/app/ai/models/types'
@@ -203,7 +204,8 @@ export function createToolLoopTransport({
       onTranscript: (transcript) => emitSubagent?.(transcript)
     }),
     ...createUIKitParityTools(store),
-    ...createAppLogTools()
+    ...createAppLogTools(),
+    ...createPrototypeTools(store)
   }
   // Read again for each message, so skills installed or switched off since apply to the next one.
   // Only skills the model may load: one the user runs by name stays out of the listing and tools.
@@ -276,6 +278,7 @@ export function createToolLoopTransport({
       for (const name of TEAM_TOOL_NAMES) enabledNames.add(name)
       for (const name of UIKIT_TOOL_NAMES) enabledNames.add(name)
       for (const name of APP_LOG_TOOL_NAMES) enabledNames.add(name)
+      for (const name of PROTOTYPE_TOOL_NAMES) enabledNames.add(name)
       preview.clear()
       // Keep the full catalog for validating history; offer only enabled tools to this request.
       const offered = Object.fromEntries(

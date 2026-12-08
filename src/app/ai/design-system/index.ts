@@ -11,7 +11,7 @@ export {
   setDocumentDesignMd,
   useDocumentDesignSystem
 } from './store'
-export { BUILT_IN_STYLE_GUIDES, findStyleGuidePreset, matchStyleGuides } from './style-guides'
+export { findStyleGuidePreset, matchStyleGuides, STYLE_GUIDES } from './style-guides'
 export { syncDesignSystemToVariables, type SyncVariablesResult } from './sync-variables'
 export type {
   DesignMdColorToken,

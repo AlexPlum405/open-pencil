@@ -527,5 +527,19 @@
   "variableModeHeading": "模式",
   "scale": "缩放",
   "scaleMultiplier": "缩放倍数",
-  "scaleAnchor": "缩放锚点"
+  "scaleAnchor": "缩放锚点",
+  "interaction": "交互原型",
+  "interactionAdd": "添加点击交互",
+  "interactionRemove": "移除交互",
+  "interactionTriggerClick": "点击时",
+  "interactionAction": "动作",
+  "interactionNavigate": "跳转到画板",
+  "interactionBack": "返回上一页",
+  "interactionOpenLink": "打开链接",
+  "interactionDestination": "目标画板",
+  "interactionSelectFrame": "选择目标画板…",
+  "interactionUrlPlaceholder": "https://example.com",
+  "interactionPreview": "演示原型",
+  "interactionHotspots": "热区提示",
+  "interactionRestart": "回到首页"
 }

@@ -1,8 +1,9 @@
 import { pick } from 'es-toolkit'
 import * as v from 'valibot'
 
-import { describeDiagnosticError, diagnosticErrorDetails, isInternalError } from '../error'
+import { diagnosticErrorDetails, isInternalError } from '../error'
 import { recordDiagnostic } from '../recorder'
+import { scrubDiagnosticText } from '../scrub'
 import { isUsageEnabled } from '../settings'
 import type {
   DiagnosticEvent,
@@ -98,29 +99,50 @@ export function recordChatFailed(
 
 type ToolOutcome = { level: DiagnosticLevel; details: Record<string, DiagnosticValue> }
 
+const MAX_TOOL_ERROR_MESSAGE_LENGTH = 500
+
+function scrubToolMessage(value: string | null | undefined): string | null {
+  if (!value) return null
+  const scrubbed = scrubDiagnosticText(value).trim()
+  return scrubbed ? scrubbed.slice(0, MAX_TOOL_ERROR_MESSAGE_LENGTH) : null
+}
+
 /**
- * A failed call is a warning, since models often call a tool wrongly, and keeps only the
- * error's name: its message quotes the call's input. A bug in OpenPencil is an error and
- * keeps its message and stack, which name code rather than content.
+ * A failed call is a warning for recoverable tool/model errors, and an error for internal engine
+ * bugs (`TypeError`, `ReferenceError`, `RangeError`). Both keep a scrubbed error message so
+ * local diagnostics always show why a tool failed.
  */
-function toolOutcome(failed: boolean, cause: unknown): ToolOutcome {
+function toolOutcome(
+  failed: boolean,
+  cause: unknown,
+  errorMessage?: string | null
+): ToolOutcome {
   if (!failed) return { level: 'info', details: {} }
   if (isInternalError(cause)) {
+    const details = pick(diagnosticErrorDetails(cause), ['errorName', 'message', 'stack'])
     return {
       level: 'error',
-      details: pick(diagnosticErrorDetails(cause), ['errorName', 'message', 'stack'])
+      details: {
+        ...details,
+        message: details.message ?? scrubToolMessage(errorMessage)
+      }
     }
   }
-  // A tool that returned `{ error }` threw nothing.
-  const details = cause === undefined ? {} : pick(describeDiagnosticError(cause), ['errorName'])
+  const causeDetails = cause === undefined ? null : diagnosticErrorDetails(cause)
+  const message = scrubToolMessage(errorMessage) ?? causeDetails?.message ?? null
+  const details: Record<string, DiagnosticValue> = {}
+  if (causeDetails?.errorName) details.errorName = causeDetails.errorName
+  if (message) details.message = message
+  if (causeDetails?.stack) details.stack = causeDetails.stack
   return { level: 'warning', details }
 }
 
 export function recordToolCompleted(
   input: Omit<v.InferOutput<typeof toolCompletedSchema>, 'errorName' | 'message' | 'stack'>,
   context?: AIDiagnosticContext,
-  cause?: unknown
+  cause?: unknown,
+  errorMessage?: string | null
 ): void {
-  const { level, details } = toolOutcome(input.failed, cause)
+  const { level, details } = toolOutcome(input.failed, cause, errorMessage)
   recordAIEvent('tool.completed', { ...input, ...details }, toolCompletedSchema, context, level)
 }

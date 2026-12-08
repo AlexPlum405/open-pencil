@@ -13,8 +13,14 @@ import {
 /** Rows shown at first and added by each "Show more". */
 export const DIAGNOSTICS_PAGE_SIZE = 20
 
-/** `problems` keeps warnings and errors. */
-export type DiagnosticsLevelFilter = 'all' | 'problems'
+/** Level filter tabs shown in Diagnostics settings. */
+export type DiagnosticsLevelFilter = 'all' | 'error' | 'warning' | 'problems'
+
+export interface DiagnosticDisplayRow {
+  summary: DiagnosticEventSummary
+  category: DiagnosticCategory
+  logLine: string
+}
 
 /**
  * Recently recorded events, newest first, filtered by level and category and shown a page at
@@ -40,23 +46,46 @@ export function useRecentDiagnostics(
   }
 
   const categories = computed(() => uniq(events.value.map((event) => event.category)))
+  const counts = computed(() => {
+    let error = 0
+    let warning = 0
+    for (const event of events.value) {
+      if (event.level === 'error') error++
+      else if (event.level === 'warning') warning++
+    }
+    return { all: events.value.length, error, warning }
+  })
   const matching = computed(() => {
     const needle = query.value.trim().toLowerCase()
     return events.value.filter((event) => {
-      if (level.value !== 'all' && event.level !== 'warning' && event.level !== 'error') {
+      if (level.value === 'error' && event.level !== 'error') return false
+      if (level.value === 'warning' && event.level !== 'warning') return false
+      if (level.value === 'problems' && event.level !== 'warning' && event.level !== 'error') {
         return false
       }
       if (category.value !== 'all' && event.category !== category.value) return false
-      if (needle && !formatDiagnosticLogLine(event).toLowerCase().includes(needle)) return false
+      if (needle) {
+        const line = formatDiagnosticLogLine(event).toLowerCase()
+        const stack =
+          typeof event.attributes.stack === 'string' ? event.attributes.stack.toLowerCase() : ''
+        if (!line.includes(needle) && !stack.includes(needle)) return false
+      }
       return true
     })
   })
-  const visible = computed(() => matching.value.slice(0, limit.value).map(summarize))
-  const visibleLogLines = computed(() =>
+  const visibleRows = computed<DiagnosticDisplayRow[]>(() =>
     matching.value.slice(0, limit.value).map((event) => ({
-      id: event.id,
-      level: event.level,
-      text: formatDiagnosticLogLine(event)
+      summary: summarize(event),
+      category: event.category,
+      logLine: formatDiagnosticLogLine(event)
+    }))
+  )
+  const visible = computed(() => visibleRows.value.map((row) => row.summary))
+  const visibleLogLines = computed(() =>
+    visibleRows.value.map((row) => ({
+      id: row.summary.id,
+      level: row.summary.level,
+      text: row.logLine
     }))
   )
   const hasMore = computed(() => matching.value.length > limit.value)
@@ -86,7 +115,9 @@ export function useRecentDiagnostics(
 
   return {
     visible,
+    visibleRows,
     visibleLogLines,
+    counts,
     total: computed(() => matching.value.length),
     hasMore,
     showMore,

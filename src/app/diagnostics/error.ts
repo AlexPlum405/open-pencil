@@ -1,4 +1,5 @@
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
+import { APICallError, RetryError } from 'ai'
 
 import { isAbortError } from '@open-pencil/std/errors'
 
@@ -13,6 +14,8 @@ export type DiagnosticErrorInfo = {
 function isRetryableError(error: unknown): boolean | null {
   if (!(error instanceof Error)) return null
   if (isAbortError(error)) return false
+  // A provider error says itself whether asking again may work.
+  if (APICallError.isInstance(error)) return error.isRetryable
   if ('status' in error && typeof error.status === 'number') {
     return error.status === 408 || error.status === 429 || error.status >= 500
   }
@@ -20,18 +23,20 @@ function isRetryableError(error: unknown): boolean | null {
 }
 
 export function describeDiagnosticError(error: unknown): DiagnosticErrorInfo {
-  if (typeof error !== 'object' || error === null) {
+  // A retry wrapper answers with its own name and no status; its last error has both.
+  const cause = RetryError.isInstance(error) ? error.lastError : error
+  if (typeof cause !== 'object' || cause === null) {
     return { errorName: 'UnknownError', errorCode: null, retryable: null }
   }
-  const value = 'code' in error ? error.code : null
+  const value = 'code' in cause ? cause.code : null
   const code =
     typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
       ? String(value)
       : null
   return {
-    errorName: error instanceof Error ? error.name || 'Error' : 'UnknownError',
+    errorName: cause instanceof Error ? cause.name || 'Error' : 'UnknownError',
     errorCode: code,
-    retryable: isRetryableError(error)
+    retryable: isRetryableError(cause)
   }
 }
 
@@ -45,11 +50,13 @@ const MAX_STACK_LINES = 25
 const MAX_STACK_LENGTH = 4000
 
 /**
- * AI SDK and provider errors (`AI_APICallError`, `AI_InvalidPromptError`, …) and errors that
- * carry a response can quote prompts, responses, or request URLs in their message.
+ * AI SDK prompt/input validation errors can quote user prompts or design content verbatim.
+ * Keep API/provider transport errors (`AI_APICallError`, network failures) scrubbed instead of
+ * dropping their message completely, so users can still see why a request failed.
  */
 export function mayQuoteContent(error: Error): boolean {
-  return error.name.startsWith('AI_') || 'responseBody' in error || 'requestBodyValues' in error
+  if (error.name === 'AI_APICallError') return false
+  return error.name.startsWith('AI_') || 'requestBodyValues' in error
 }
 
 /**

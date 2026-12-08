@@ -22,14 +22,21 @@ test('a tool that broke inside the engine is an error with its message and stack
   expect(String(event.attributes.stack)).toContain('TypeError')
 })
 
-test('a tool the model called wrongly is a warning without the message', async () => {
+test('a tool the model called wrongly is a warning that keeps the scrubbed failure message', async () => {
   recordToolCompleted({ ...run, failed: true }, {}, new Error('Node "Pricing card" not found'))
 
   const [event] = await diagnostics.list()
   expect(event.level).toBe('warning')
   expect(event.attributes.errorName).toBe('Error')
-  expect(event.attributes.message).toBeUndefined()
-  expect(event.attributes.stack).toBeUndefined()
+  expect(event.attributes.message).toBe('Node "Pricing card" not found')
+})
+
+test('a tool that returned an error string without throwing records its failure reason', async () => {
+  recordToolCompleted({ ...run, failed: true }, {}, undefined, 'Missing target node id')
+
+  const [event] = await diagnostics.list()
+  expect(event.level).toBe('warning')
+  expect(event.attributes.message).toBe('Missing target node id')
 })
 
 test('a tool that succeeded is info', async () => {

@@ -544,5 +544,19 @@ export const panelMessageDefaults = {
   gridSummaryColumns: params('{count} columns'),
   gridSummaryRows: params('{count} rows'),
   gridSummaryGrid: params('Grid {size}px'),
-  gridSummaryFixed: params('{summary} ({size}px)')
+  gridSummaryFixed: params('{summary} ({size}px)'),
+  interaction: 'Interaction',
+  interactionAdd: 'Add interaction',
+  interactionRemove: 'Remove interaction',
+  interactionTriggerClick: 'On click',
+  interactionAction: 'Action',
+  interactionNavigate: 'Navigate to frame',
+  interactionBack: 'Back to previous',
+  interactionOpenLink: 'Open link',
+  interactionDestination: 'Destination',
+  interactionSelectFrame: 'Select frame…',
+  interactionUrlPlaceholder: 'https://example.com',
+  interactionPreview: 'Preview prototype',
+  interactionHotspots: 'Hotspots',
+  interactionRestart: 'Restart'
 } as const

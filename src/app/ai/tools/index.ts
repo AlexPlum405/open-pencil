@@ -97,7 +97,8 @@ export function createAITools(
             failed: Boolean(entry.error)
           },
           diagnosticContext,
-          entry.cause
+          entry.cause,
+          entry.error
         )
       },
       getStepBudget: () => stepBudget(store),

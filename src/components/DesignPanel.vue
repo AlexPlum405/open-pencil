@@ -39,6 +39,7 @@ import FillSection from './properties/FillSection.vue'
 import FramePresetSelect from './properties/frame-presets/FramePresetSelect.vue'
 import FramePresetsSection from './properties/frame-presets/FramePresetsSection.vue'
 import IconSection from './properties/IconSection.vue'
+import InteractionSection from './properties/InteractionSection.vue'
 import LayerTypeMenu from './properties/LayerTypeMenu.vue'
 import LayoutGridSection from './properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from './properties/layout/LayoutSection.vue'
@@ -259,6 +260,7 @@ const panels = useMessages('panels')
       </template>
       <LayoutGridSection v-if="supportsLayoutGuides" />
 
+      <InteractionSection />
       <ExportSection />
     </div>
   </RetainedPanel>

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { appendDesignSystemContext, stripModelNotes } from '@/app/ai/chat/context'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
 import {
-  BUILT_IN_STYLE_GUIDES,
+  STYLE_GUIDES,
   buildDesignMdPromptSummary,
   buildDesignSystemContext,
   clearDocumentDesignSystem,
@@ -95,11 +95,12 @@ describe('DESIGN.md parser and Style Guides', () => {
     expect(summary).toContain('Non-Negotiable Rules')
   })
 
-  test('ships 8 distinct style guides with fuzzy tag search', () => {
-    expect(BUILT_IN_STYLE_GUIDES).toHaveLength(8)
-    expect(matchStyleGuides('linear dark').map((g) => g.id)).toContain('linear-minimal')
-    expect(matchStyleGuides('editorial serif').map((g) => g.id)).toContain('swiss-editorial')
-    expect(matchStyleGuides('')).toHaveLength(8)
+  test('offers only previewable style guides with fuzzy tag search', () => {
+    expect(STYLE_GUIDES.length).toBeGreaterThan(0)
+    expect(STYLE_GUIDES.every((guide) => Boolean(guide.sourceUrl))).toBe(true)
+    expect(matchStyleGuides('')).toHaveLength(STYLE_GUIDES.length)
+    // The bundled guides are searched by their own slug.
+    expect(matchStyleGuides('airbnb').map((g) => g.id)).toContain('awesome-airbnb')
   })
 })
 
@@ -143,13 +144,13 @@ describe('Variables sync, reverse DESIGN.md export, and prompt context', () => {
     expect(reparsed.colors.length).toBeGreaterThanOrEqual(4)
   })
 
-  test('switches cleanly between built-in preset and none', () => {
+  test('switches cleanly between style guide preset and none', () => {
     const store = createEditorStore()
     const docKey = track(chatDocumentId(store))
-    const presetState = selectStyleGuidePreset(docKey, 'linear-minimal')
+    const presetState = selectStyleGuidePreset(docKey, 'awesome-airbnb')
     const synced = syncDesignSystemToVariables(store, presetState)
-    expect(synced?.created).toBeGreaterThan(10)
-    expect(buildDesignSystemContext(presetState, store.graph)).toContain('Linear Minimal')
+    expect(synced?.created).toBeGreaterThan(0)
+    expect(buildDesignSystemContext(presetState, store.graph)).toContain('Airbnb')
 
     const cleared = selectStyleGuidePreset(docKey, null)
     expect(buildDesignSystemContext(cleared, store.graph)).toBe('')
