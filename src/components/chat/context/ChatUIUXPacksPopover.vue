@@ -69,15 +69,15 @@ function openDemo(url: string): void {
         class="relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
         :class="
           isActive
-            ? 'border-surface/30 bg-panel-secondary text-surface'
-            : 'border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+            ? 'border-border/80 bg-panel-secondary text-surface'
+            : 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
         "
       >
         <icon-ph-sparkle class="size-3.5 shrink-0" aria-hidden="true" />
         <span>{{ ai.uiuxPacksTrigger }}</span>
         <span
           v-if="enabledCount > 0"
-          class="rounded bg-canvas px-1 text-4xs font-semibold text-surface"
+          class="rounded bg-canvas/80 px-1 text-4xs font-semibold text-muted"
         >
           {{ enabledCount }}
         </span>

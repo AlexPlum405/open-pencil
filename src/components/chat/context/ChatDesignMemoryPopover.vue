@@ -115,8 +115,8 @@ async function runDistill(): Promise<void> {
         class="relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
         :class="
           totalActive > 0
-            ? 'border-surface/30 bg-panel-secondary text-surface'
-            : 'border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+            ? 'border-border/80 bg-panel-secondary text-surface'
+            : 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
         "
       >
         <icon-ph-brain class="size-3.5 shrink-0" aria-hidden="true" />

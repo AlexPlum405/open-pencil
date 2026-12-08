@@ -637,7 +637,7 @@
   "requestRetriesCustom": "自定义…",
   "requestRetriesHint": "模型请求失败或响应流中断时的最大自动重试次数（设为 0 关闭重试）。",
   "requestRetriesRange": "请输入 {min} 到 {max} 之间的整数。",
-  "uiuxPacksTrigger": "UI/UX 组件库",
+  "uiuxPacksTrigger": "组件库",
   "uiuxPacksTitle": "本地 UI/UX 组件库",
   "uiuxPacksPreferLocal": "优先从本地组件库选择效果",
   "uiuxPacksPreferLocalHint": "要求 AI 在创作时优先采用已启用本地组件库中的现代视觉组件、微交互与 UX 范式。",

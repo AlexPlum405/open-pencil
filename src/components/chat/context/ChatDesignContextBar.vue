@@ -72,13 +72,13 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
     <div
       v-if="exploreOptions.length >= 2"
       data-test-id="chat-explore-compare-bar"
-      class="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-panel-secondary/70 px-2 py-1"
+      class="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 bg-panel-secondary/50 px-2 py-1"
     >
-      <span class="me-1 text-4xs font-medium text-muted">{{ ai.exploreCompareLabel }}</span>
+      <span class="text-4xs font-medium text-muted">{{ ai.exploreCompareLabel }}</span>
       <div
         v-for="option in exploreOptions"
         :key="option.id"
-        class="inline-flex items-center overflow-hidden rounded-md border border-border bg-canvas"
+        class="inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-canvas/90"
       >
         <button
           type="button"
@@ -91,7 +91,7 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
           type="button"
           v-test-id="`explore-adopt-${option.label.replace(/\s+/g, '-').toLowerCase()}`"
           :aria-label="ai.exploreAdoptAndPin({ label: option.label })"
-          class="inline-flex items-center border-s border-border px-1 py-0.5 text-4xs text-muted transition-colors hover:bg-hover hover:text-surface"
+          class="inline-flex items-center border-s border-border/70 px-1 py-0.5 text-4xs text-muted transition-colors hover:bg-hover hover:text-surface"
           @click="adoptOption(option.id, option.label)"
         >
           <icon-ph-check-bold class="size-2.5" aria-hidden="true" />
@@ -99,30 +99,28 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
       </div>
     </div>
 
-    <!-- Compact 1-row toolbar: Style / DESIGN.md · Design Memory · Team · Explore xN -->
-    <div class="@container flex min-w-0 items-center justify-between gap-1">
-      <div class="flex min-w-0 items-center gap-1">
-        <ChatDesignSystemPopover :document-key="documentKey" />
-        <ChatUIUXPacksPopover />
-        <ChatDesignMemoryPopover :document-key="documentKey" />
-      </div>
+    <!-- Compact wrapping toolbar: Style / DESIGN.md · UI/UX Kits · Design Memory · Team · Explore xN -->
+    <div class="flex flex-wrap items-center gap-1 py-0.5">
+      <ChatDesignSystemPopover :document-key="documentKey" />
+      <ChatUIUXPacksPopover />
+      <ChatDesignMemoryPopover :document-key="documentKey" />
 
-      <div class="inline-flex shrink-0 items-center gap-1">
+      <div class="ms-auto flex shrink-0 items-center gap-1">
         <button
           type="button"
           data-test-id="chat-team-toggle"
           :aria-pressed="teamParallelMode"
           :aria-label="ai.teamModeAria"
-          class="inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+          class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
           :class="
             teamParallelMode
-              ? 'border-surface/30 bg-panel-secondary text-surface'
-              : 'border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+              ? 'border-border/80 bg-panel-secondary text-surface'
+              : 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
           "
           @click="setTeamParallelMode(!teamParallelMode)"
         >
           <icon-ph-users-three class="size-3.5 shrink-0" aria-hidden="true" />
-          <span class="hidden @[21rem]:inline">{{ ai.teamModeTrigger }}</span>
+          <span>{{ ai.teamModeTrigger }}</span>
         </button>
 
         <div class="inline-flex shrink-0 items-center">
@@ -131,11 +129,11 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
             data-test-id="chat-explore-toggle"
             :aria-pressed="exploreConfig.enabled"
             :aria-label="ai.exploreModeAria"
-            class="inline-flex h-6 items-center gap-1 border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
+            class="inline-flex h-6 shrink-0 items-center gap-1 border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
             :class="[
               exploreConfig.enabled
-                ? 'rounded-s-md border-surface/30 bg-panel-secondary text-surface'
-                : 'rounded-md border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+                ? 'rounded-s-md border-border/80 bg-panel-secondary text-surface'
+                : 'rounded-md border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
             ]"
             @click="toggleExplore"
           >
@@ -147,7 +145,7 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
             type="button"
             data-test-id="chat-explore-count"
             :aria-label="ai.exploreCountAria({ count: exploreConfig.count })"
-            class="inline-flex h-6 items-center rounded-e-md border border-s-0 border-surface/30 bg-canvas px-1.5 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
+            class="inline-flex h-6 shrink-0 items-center rounded-e-md border border-s-0 border-border/80 bg-canvas px-1.5 text-4xs font-semibold text-surface transition-colors hover:bg-hover"
             @click="cycleExploreCount"
           >
             ×{{ exploreConfig.count }}

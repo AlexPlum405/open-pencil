@@ -18,10 +18,11 @@ import {
   setDocumentDesignMd,
   syncDesignSystemToVariables,
   useDocumentDesignSystem,
-  type DetectedProjectDesignMd
+  type DetectedProjectDesignMd,
+  type StyleGuidePreset
 } from '@/app/ai/design-system'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
-import { toast } from '@/app/shell/ui'
+import { openExternalLink, toast } from '@/app/shell/ui'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 
 const { documentKey } = defineProps<{
@@ -85,6 +86,19 @@ function pickPreset(presetId: string): void {
     return
   }
   selectStyleGuidePreset(documentKey, presetId)
+}
+
+/** Applies a guide's tokens to the document's Variables, which its layers then bind. */
+function applyGuide(guide: StyleGuidePreset): void {
+  if (!documentKey) return
+  const next = selectStyleGuidePreset(documentKey, guide.id)
+  const store = getActiveEditorStoreOrNull()
+  if (store) syncDesignSystemToVariables(store, next)
+}
+
+/** Opens the guide where it is published, in the browser. */
+function previewGuide(guide: StyleGuidePreset): void {
+  if (guide.sourceUrl) void openExternalLink(guide.sourceUrl)
 }
 
 function clearSelection(): void {
@@ -195,11 +209,11 @@ function exportCanvasToDesignMd(): void {
         data-test-id="chat-design-system-trigger"
         :aria-label="ai.designSystemAria"
         :data-active="isActive || undefined"
-        class="inline-flex h-6 max-w-36 min-w-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium transition-colors duration-150"
+        class="inline-flex h-6 max-w-36 shrink-0 items-center gap-1 rounded-md border px-1.5 text-3xs font-medium whitespace-nowrap transition-colors duration-150"
         :class="
           isActive
-            ? 'border-surface/30 bg-panel-secondary text-surface'
-            : 'border-transparent bg-transparent text-muted hover:border-border hover:bg-hover hover:text-surface'
+            ? 'border-border/80 bg-panel-secondary text-surface'
+            : 'border-transparent bg-transparent text-muted hover:bg-hover hover:text-surface'
         "
       >
         <span
@@ -283,19 +297,16 @@ function exportCanvasToDesignMd(): void {
           </div>
 
           <div class="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto pe-0.5">
-            <button
+            <div
               v-for="guide in filteredGuides"
               :key="guide.id"
-              type="button"
               v-test-id="`style-guide-${guide.id}`"
-              :aria-pressed="state?.mode === 'preset' && state.presetId === guide.id"
               class="flex flex-col gap-1 rounded-lg border p-2 text-start transition-colors"
               :class="
                 state?.mode === 'preset' && state.presetId === guide.id
                   ? 'border-surface/35 bg-panel-secondary'
                   : 'border-border/70 bg-canvas/60 hover:border-border hover:bg-hover/60'
               "
-              @click="pickPreset(guide.id)"
             >
               <div class="flex items-center justify-between gap-1">
                 <div class="flex items-center gap-1" aria-hidden="true">
@@ -314,7 +325,31 @@ function exportCanvasToDesignMd(): void {
               </div>
               <span class="truncate text-2xs font-medium text-surface">{{ guide.name }}</span>
               <span class="line-clamp-2 text-4xs leading-snug text-muted">{{ guide.tagline }}</span>
-            </button>
+              <div class="mt-0.5 flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  class="rounded border border-border/70 whitespace-nowrap px-1.5 py-0.5 text-4xs font-medium text-surface transition-colors hover:bg-hover"
+                  @click="pickPreset(guide.id)"
+                >
+                  {{ ai.styleGuideReference }}
+                </button>
+                <button
+                  type="button"
+                  class="rounded border border-border/70 whitespace-nowrap px-1.5 py-0.5 text-4xs font-medium text-surface transition-colors hover:bg-hover"
+                  @click="applyGuide(guide)"
+                >
+                  {{ ai.styleGuideApply }}
+                </button>
+                <button
+                  v-if="guide.sourceUrl"
+                  type="button"
+                  class="rounded border border-border/70 whitespace-nowrap px-1.5 py-0.5 text-4xs font-medium text-muted transition-colors hover:bg-hover"
+                  @click="previewGuide(guide)"
+                >
+                  {{ ai.styleGuidePreview }}
+                </button>
+              </div>
+            </div>
           </div>
 
           <button
