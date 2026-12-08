@@ -29,6 +29,14 @@ export const aiChatFailureDefaults = {
   uiuxPacksDesignSystemFirst: 'Design System on canvas first',
   uiuxPacksDesignSystemFirstHint:
     'Before drawing product screens, establish a Design System & UI/UX Spec board directly on the canvas.',
+  uiuxPacksConfirmBeforeDraw: 'Pause for approval after Design System',
+  uiuxPacksConfirmBeforeDrawHint:
+    'Wait for your confirmation on the Design System board before AI starts drawing product screens.',
+  dsBannerPending: params('Design System ready: {title}'),
+  dsBannerFocus: 'Inspect board',
+  dsBannerConfirm: 'Confirm & draw screens',
+  dsBannerConfirmPrompt:
+    'I have reviewed and approved the Design System board on the canvas. Please proceed to draw all product screens strictly following the locked palette, typography, surface rules, and selected local UI/UX components, and wire interactive overlays/transitions with set_interaction.',
   uiuxPacksCategoryMicro: 'Micro-interactions & Motion',
   uiuxPacksCategoryUI: 'Modern UI & Motion Kits',
   uiuxPacksCategoryUX: 'UX Interaction Paradigms',

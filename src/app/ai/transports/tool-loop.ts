@@ -36,6 +36,13 @@ import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
 import { createAppLogTools, APP_LOG_TOOL_NAMES } from '@/app/ai/diagnostics/logs-tool'
 import { createPrototypeTools, PROTOTYPE_TOOL_NAMES } from '@/app/ai/prototype/tools'
+import { chatDocumentId } from '@/app/ai/chat/history/document'
+import {
+  buildActiveContractPrompt,
+  confirmDesignSystemContract,
+  getDesignSystemContract
+} from '@/app/ai/uiux-packs/contract'
+import { wrapRenderWithDesignSystemGate } from '@/app/ai/uiux-packs/gate'
 import { buildUIUXPromptGuidance } from '@/app/ai/uiux-packs/preferences'
 import { createUIUXPackTools, UIUX_PACK_TOOL_NAMES } from '@/app/ai/uiux-packs/tools'
 import { promptCachingOptions } from '@/app/ai/models/caching'
@@ -253,8 +260,16 @@ export function createToolLoopTransport({
   const encodeModelImage = providerTakesWebPImages(providerID) ? encodeWebPModelImage : undefined
   const modelWithRetry = retryingModel(model)
   let emitSubagent: ((transcript: SubagentTranscript) => void) | null = null
+  let activeTurnRunId = ''
+  const baseAITools = createAITools(store, diagnosticContext, encodeModelImage)
+  const gatedRenderTool = wrapRenderWithDesignSystemGate(
+    store,
+    baseAITools.render,
+    () => activeTurnRunId
+  )
   const tools: AITools = {
-    ...createAITools(store, diagnosticContext, encodeModelImage),
+    ...baseAITools,
+    render: gatedRenderTool,
     ...createSkillTools(() => offeredSkills),
     ...createDesignTeamTools({
       store,
@@ -267,7 +282,7 @@ export function createToolLoopTransport({
     ...createUIKitParityTools(store),
     ...createAppLogTools(),
     ...createPrototypeTools(store),
-    ...createUIUXPackTools(store)
+    ...createUIUXPackTools(store, () => activeTurnRunId)
   }
   // Read again for each message, so skills installed or switched off since apply to the next one.
   // Only skills the model may load: one the user runs by name stays out of the listing and tools.
@@ -471,6 +486,17 @@ export function createToolLoopTransport({
       // The run starts as the message is sent, so a Stop before the model is reached ends it.
       const started = startRun(store, maxAgentSteps.value, effectiveModelID)
       run = started
+      activeTurnRunId = diagnosticContext.runId ?? `run-${Date.now()}`
+      // Any new user turn after a paused Design System checkpoint unlocks drawing naturally.
+      const docKey = chatDocumentId(store)
+      const pendingContract = getDesignSystemContract(docKey)
+      if (
+        pendingContract &&
+        !pendingContract.confirmed &&
+        pendingContract.createdInRunId !== activeTurnRunId
+      ) {
+        confirmDesignSystemContract(docKey)
+      }
       lastStep = null
       firstRequestTokens = undefined
       lengthContinues = 0
@@ -480,7 +506,8 @@ export function createToolLoopTransport({
       offeredSkills = modelSkills()
       const catalog = skillCatalog(offeredSkills)
       const uiuxGuidance = buildUIUXPromptGuidance()
-      instructions = compact([designPrompt, uiuxGuidance, catalog]).join('\n\n')
+      const contractPrompt = buildActiveContractPrompt(store)
+      instructions = compact([designPrompt, uiuxGuidance, contractPrompt, catalog]).join('\n\n')
       const { sessionId, runId } = diagnosticContext
       const startedRecording =
         sessionId && runId

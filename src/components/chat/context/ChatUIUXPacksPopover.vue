@@ -9,6 +9,7 @@ import {
   enabledUIUXPacks,
   isUIUXPackEnabled,
   setAllUIUXPacks,
+  setConfirmDesignSystemFirst,
   setDesignSystemFirst,
   setPreferLocalUIUXLibrary,
   toggleUIUXPack,
@@ -37,6 +38,11 @@ const preferLocal = computed({
 const designSystemFirst = computed({
   get: () => uiuxPackPreferences.value.designSystemFirst,
   set: (value: boolean) => setDesignSystemFirst(value)
+})
+
+const confirmBeforeDraw = computed({
+  get: () => uiuxPackPreferences.value.confirmDesignSystemFirst,
+  set: (value: boolean) => setConfirmDesignSystemFirst(value)
 })
 
 const categories = computed(() => {
@@ -137,6 +143,22 @@ function openDemo(url: string): void {
               v-model="designSystemFirst"
               :label="ai.uiuxPacksDesignSystemFirst"
               data-test-id="uiux-packs-design-system-first"
+            />
+          </div>
+          <div
+            v-if="designSystemFirst"
+            class="flex items-start justify-between gap-2 border-t border-border/60 pt-2"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="text-2xs font-medium text-surface">{{ ai.uiuxPacksConfirmBeforeDraw }}</p>
+              <p class="text-4xs leading-snug text-muted">
+                {{ ai.uiuxPacksConfirmBeforeDrawHint }}
+              </p>
+            </div>
+            <AppSwitch
+              v-model="confirmBeforeDraw"
+              :label="ai.uiuxPacksConfirmBeforeDraw"
+              data-test-id="uiux-packs-confirm-before-draw"
             />
           </div>
         </div>

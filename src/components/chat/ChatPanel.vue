@@ -739,6 +739,13 @@ function submitStarterPrompt(text: string): void {
       />
       <ChatDesignContextBar
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"
+        @confirm-design-system="
+          (prompt) =>
+            sendOrQueue(
+              { modelText: prompt, displayText: prompt, images: [], nodes: [] },
+              false
+            )
+        "
       />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"

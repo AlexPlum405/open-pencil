@@ -9,6 +9,8 @@ export interface UIUXPackPreferences {
   preferLocalLibrary: boolean
   /** Establish a Design System & UI/UX Spec board on the canvas before drawing product screens. */
   designSystemFirst: boolean
+  /** Pause after creating the Design System board so the user can review and confirm before drawing. */
+  confirmDesignSystemFirst: boolean
   /** Enabled local pack IDs. */
   enabledPackIds: string[]
 }
@@ -16,6 +18,7 @@ export interface UIUXPackPreferences {
 const DEFAULT_UIUX_PREFERENCES: UIUXPackPreferences = {
   preferLocalLibrary: true,
   designSystemFirst: true,
+  confirmDesignSystemFirst: true,
   enabledPackIds: [...ALL_UIUX_PACK_IDS]
 }
 
@@ -64,6 +67,13 @@ export function setDesignSystemFirst(designSystemFirst: boolean): void {
   }
 }
 
+export function setConfirmDesignSystemFirst(confirmDesignSystemFirst: boolean): void {
+  uiuxPackPreferences.value = {
+    ...uiuxPackPreferences.value,
+    confirmDesignSystemFirst
+  }
+}
+
 /**
  * Builds concise system-prompt instructions reflecting the user's current local UI/UX library
  * preferences and Design-System-First workflow.
@@ -87,9 +97,11 @@ export function buildUIUXPromptGuidance(): string {
 
   if (prefs.designSystemFirst) {
     lines.push(
-      '- **MANDATORY Design-System-First on Canvas**: Whenever starting a new page, app, or multi-screen design (unless the user is only asking for a tiny isolated edit to an existing element), you MUST follow this two-step order:',
-      '  1. **Step 1 — Establish the Design System & UI/UX Spec on Canvas FIRST**: Call `search_uiux_components` to select the exact modern UI components and UX patterns (e.g., drawers, modals, command palette, tabs, hover cards, motion curves) for this product, then call `create_design_system_board` to place a clean `Design System / UI·UX Spec` board directly on the canvas documenting the palette, typography, surface/radius rules, and the chosen local UI/UX components + where each will be used.',
-      '  2. **Step 2 — Draw Product Screens & Wire Interactions**: Only AFTER the Design System board is on the canvas, create the actual product frames strictly following those tokens and selected UI/UX specs, and wire overlays/drawers/hover/transitions with `set_interaction` so the UX works live in Present mode.'
+      '- **MANDATORY Design-System-First on Canvas (ENFORCED BY TOOL GATE)**: Whenever starting a new page, app, or multi-screen design (unless editing an existing element), `render` will be blocked until a Design System board exists on the canvas:',
+      '  1. **Step 1 — Curate & Lock the Design System FIRST**: Call `recommend_uiux_stack` (matching the product scenario) or `search_uiux_components` to select 4–6 cohesive local UI/UX components, then call `create_design_system_board` to place a visual `Design System · <title>` showcase board on the canvas and auto-sync the color palette into document Variables.',
+      prefs.confirmDesignSystemFirst
+        ? '  2. **Step 2 — Pause for User Approval (Checkpoint)**: After `create_design_system_board` succeeds, STOP before calling `render`. Briefly summarize the locked palette, typography scale, and selected UI/UX components so the user can review the board and click "Confirm & Draw" or ask for tweaks.'
+        : '  2. **Step 2 — Draw Product Screens & Wire Interactions**: Immediately after the Design System board is on the canvas, render the product frames strictly following the locked palette/tokens and wire overlays/drawers/hover/transitions with `set_interaction`.'
     )
   }
 

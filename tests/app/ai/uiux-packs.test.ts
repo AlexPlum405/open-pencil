@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { parseColor } from '@open-pencil/scene-graph/color'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 
 import {
@@ -9,12 +10,15 @@ import {
   type DesignSystemBoardStore
 } from '@/app/ai/uiux-packs/board'
 import { BUILT_IN_UIUX_PACKS, searchUIUXComponents } from '@/app/ai/uiux-packs/catalog'
+import type { DesignSystemContract } from '@/app/ai/uiux-packs/contract'
+import { auditNodesAgainstContract } from '@/app/ai/uiux-packs/gate'
 import {
   buildUIUXPromptGuidance,
   setAllUIUXPacks,
   setDesignSystemFirst,
   setPreferLocalUIUXLibrary
 } from '@/app/ai/uiux-packs/preferences'
+import { recommendUIUXStack } from '@/app/ai/uiux-packs/scenarios'
 
 const EXPECTED_PACK_IDS = [
   'ui-moments',
@@ -149,12 +153,22 @@ describe('local UI/UX packs', () => {
       return out
     }
     const textNodes = collectTexts(result.frameId)
-    expect(textNodes.length).toBeGreaterThan(8)
+    expect(textNodes.length).toBeGreaterThan(15)
     for (const textNode of textNodes) {
-      expect(textNode.textAutoResize).toBe('HEIGHT')
-      expect(textNode.layoutAlignSelf).toBe('STRETCH')
-      expect(textNode.width).toBeGreaterThan(150)
+      if (textNode.textAutoResize === 'HEIGHT') {
+        expect(textNode.layoutAlignSelf).toBe('STRETCH')
+        expect(textNode.width).toBeGreaterThan(150)
+      } else {
+        expect(textNode.textAutoResize).toBe('WIDTH_AND_HEIGHT')
+      }
     }
+
+    // Verify magazine showcase sections exist (Hero, Colors, Type/Scale, Live Specimens, Components)
+    const sectionNames = graph.getChildren(result.frameId).map((node) => node.name)
+    expect(sectionNames).toContain('Hero Banner')
+    expect(sectionNames).toContain('Typography & Scale Specimens')
+    expect(sectionNames).toContain('Live UI & UX Specimens')
+    expect(sectionNames).toContain('Selected UI/UX Components')
 
     // Verify light theme accent selection skips washed-out background tokens.
     expect(
@@ -166,6 +180,60 @@ describe('local UI/UX packs', () => {
         false
       )
     ).toBe('#0F5B42')
+  })
+
+  test('curates cohesive scenario-specific UI/UX stacks', () => {
+    const readerStack = recommendUIUXStack('reader')
+    expect(readerStack).toHaveLength(5)
+    expect(readerStack.map((item) => item.packId)).toContain('cmdk')
+    expect(readerStack.map((item) => item.packId)).toContain('vaul')
+
+    const fintechStack = recommendUIUXStack('fintech')
+    expect(fintechStack.some((item) => item.component.id === 'hold-to-confirm')).toBe(true)
+  })
+
+  test('audits rendered nodes against the locked Design System palette', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    expect(page).toBeDefined()
+
+    const contract: DesignSystemContract = {
+      documentKey: 'doc-test',
+      boardFrameId: 'board-1',
+      title: 'Test System',
+      theme: 'light',
+      aestheticDirection: 'Minimal',
+      typography: 'Inter',
+      surfaceRules: '12px',
+      colors: [
+        { name: 'Ground', hex: '#F5F7F6' },
+        { name: 'Accent', hex: '#0F5B42' }
+      ],
+      components: [],
+      confirmed: true,
+      createdInRunId: null,
+      updatedAt: Date.now()
+    }
+
+    const alignedFrame = graph.createNode('FRAME', page.id, {
+      name: 'Aligned Screen',
+      width: 400,
+      height: 400,
+      fills: [{ type: 'SOLID', color: parseColor('#0F5B42'), opacity: 1, visible: true }]
+    })
+    const aligned = auditNodesAgainstContract({ graph }, contract, [alignedFrame.id])
+    expect(aligned.status).toBe('aligned')
+    expect(aligned.offPaletteColors).toHaveLength(0)
+
+    const driftedFrame = graph.createNode('FRAME', page.id, {
+      name: 'Drifted Screen',
+      width: 400,
+      height: 400,
+      fills: [{ type: 'SOLID', color: parseColor('#FF00FF'), opacity: 1, visible: true }]
+    })
+    const drifted = auditNodesAgainstContract({ graph }, contract, [driftedFrame.id])
+    expect(drifted.status).toBe('drift_detected')
+    expect(drifted.offPaletteColors).toContain('#FF00FF')
   })
 })
 

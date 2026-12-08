@@ -1,6 +1,17 @@
-import type { Fill, SceneGraph, Stroke } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+
+import { buildLiveComponentSpecimens } from './components-preview'
+import {
+  addInlineLabel,
+  addWrappedText,
+  buildHeroBanner,
+  buildTypeAndScaleRow,
+  solidFill,
+  solidStroke,
+  type BoardThemePalette
+} from './specimens'
 
 export interface DesignSystemBoardStore {
   graph: SceneGraph
@@ -33,14 +44,6 @@ export interface DesignSystemBoardInput {
   components: readonly DesignSystemComponentChoice[]
 }
 
-function solidFill(hex: string, opacity = 1): Fill[] {
-  return [{ type: 'SOLID', color: parseColor(hex), opacity, visible: true }]
-}
-
-function solidStroke(hex: string, weight = 1, opacity = 1): Stroke[] {
-  return [{ type: 'SOLID', color: parseColor(hex), weight, opacity, visible: true, align: 'INSIDE' }]
-}
-
 function relativeLuminance(hex: string): number {
   const { r, g, b } = parseColor(hex)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -48,9 +51,7 @@ function relativeLuminance(hex: string): number {
 
 function colorSaturation(hex: string): number {
   const { r, g, b } = parseColor(hex)
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  return max - min
+  return Math.max(r, g, b) - Math.min(r, g, b)
 }
 
 function hasReadableContrast(hex: string, dark: boolean): boolean {
@@ -84,60 +85,6 @@ export function pickBoardAccentColor(
   return best && bestScore >= 0.15 ? best.hex : fallback
 }
 
-/** Estimates wrapped text height accounting for wider CJK glyphs before Taffy/CanvasKit layout. */
-function estimateWrappedHeight(
-  text: string,
-  width: number,
-  fontSize: number,
-  lineHeight: number
-): number {
-  const safeWidth = Math.max(width, fontSize * 2)
-  let totalLines = 0
-  for (const paragraph of text.split('\n')) {
-    if (paragraph.length === 0) {
-      totalLines += 1
-      continue
-    }
-    let visualUnits = 0
-    for (const ch of paragraph) {
-      visualUnits += ch.charCodeAt(0) > 0x2e80 ? 1.05 : 0.56
-    }
-    const linePx = visualUnits * fontSize
-    totalLines += Math.max(1, Math.ceil(linePx / safeWidth))
-  }
-  return Math.max(lineHeight, totalLines * lineHeight)
-}
-
-function addWrappedText(
-  graph: SceneGraph,
-  parentId: string,
-  opts: {
-    name: string
-    text: string
-    width: number
-    fontSize: number
-    fontWeight: number
-    color: string
-    lineHeightMultiplier?: number
-  }
-): void {
-  const lineHeight = Math.round(opts.fontSize * (opts.lineHeightMultiplier ?? 1.45))
-  const height = estimateWrappedHeight(opts.text, opts.width, opts.fontSize, lineHeight)
-  graph.createNode('TEXT', parentId, {
-    name: opts.name,
-    text: opts.text,
-    width: opts.width,
-    height,
-    fontFamily: 'Inter',
-    fontSize: opts.fontSize,
-    fontWeight: opts.fontWeight,
-    lineHeight: { value: lineHeight, unit: 'PIXELS' },
-    textAutoResize: 'HEIGHT',
-    layoutAlignSelf: 'STRETCH',
-    fills: solidFill(opts.color)
-  })
-}
-
 function computeBoardOrigin(
   store: DesignSystemBoardStore,
   pageId: string,
@@ -155,8 +102,9 @@ function computeBoardOrigin(
 }
 
 /**
- * Creates a structured Design System & UI/UX Spec board directly on the current canvas page so
- * visual tokens and chosen local UI/UX components are locked in before drawing product screens.
+ * Creates a studio-grade visual Design System & UI/UX Showcase board directly on the current
+ * canvas page so tokens, type/spacing scales, live UI specimens, and chosen local UI/UX components
+ * are locked in before drawing product screens.
  */
 export function buildDesignSystemBoard(
   store: DesignSystemBoardStore,
@@ -164,12 +112,18 @@ export function buildDesignSystemBoard(
 ): { frameId: string; frameName: string; componentCount: number } {
   const pageId = store.state.currentPageId
   const dark = input.theme !== 'light'
-  const bg = dark ? '#0B0C10' : '#FAFAFA'
-  const cardBg = dark ? '#14161D' : '#FFFFFF'
-  const border = dark ? '#262936' : '#E4E4E7'
-  const fg = dark ? '#F4F4F5' : '#09090B'
-  const muted = dark ? '#A1A1AA' : '#52525B'
   const accent = pickBoardAccentColor(input.colors, dark)
+  const palette: BoardThemePalette = {
+    dark,
+    bg: dark ? '#0B0C10' : '#F4F5F7',
+    cardBg: dark ? '#14161D' : '#FFFFFF',
+    subtleBg: dark ? '#1C1F2A' : '#F4F4F6',
+    border: dark ? '#262936' : '#E4E4E7',
+    fg: dark ? '#F4F4F5' : '#09090B',
+    muted: dark ? '#A1A1AA' : '#52525B',
+    accent,
+    accentFg: relativeLuminance(accent) > 0.58 ? '#09090B' : '#FFFFFF'
+  }
 
   const boardWidth = 960
   const padding = 36
@@ -182,10 +136,10 @@ export function buildDesignSystemBoard(
     x: origin.x,
     y: origin.y,
     width: boardWidth,
-    height: 800,
-    fills: solidFill(bg),
-    strokes: solidStroke(border),
-    cornerRadius: 20,
+    height: 1100,
+    fills: solidFill(palette.bg),
+    strokes: solidStroke(palette.border),
+    cornerRadius: 24,
     layoutMode: 'VERTICAL',
     primaryAxisSizing: 'HUG',
     counterAxisSizing: 'FIXED',
@@ -193,55 +147,25 @@ export function buildDesignSystemBoard(
     paddingRight: padding,
     paddingBottom: padding,
     paddingLeft: padding,
-    itemSpacing: 28
+    itemSpacing: 24
   })
 
-  // Header
-  const header = store.graph.createNode('FRAME', root.id, {
-    name: 'Header',
-    width: innerWidth,
-    height: 100,
-    fills: [],
-    layoutMode: 'VERTICAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'FIXED',
-    layoutAlignSelf: 'STRETCH',
-    itemSpacing: 8
-  })
-  addWrappedText(store.graph, header.id, {
-    name: 'Eyebrow',
-    text: 'DESIGN SYSTEM & UI/UX SPECIFICATION',
-    width: innerWidth,
-    fontSize: 11,
-    fontWeight: 600,
-    color: accent,
-    lineHeightMultiplier: 1.35
-  })
-  addWrappedText(store.graph, header.id, {
-    name: 'Title',
-    text: input.title,
-    width: innerWidth,
-    fontSize: 28,
-    fontWeight: 700,
-    color: fg,
-    lineHeightMultiplier: 1.28
-  })
-  addWrappedText(store.graph, header.id, {
-    name: 'Direction',
-    text: input.aestheticDirection,
-    width: innerWidth,
-    fontSize: 13,
-    fontWeight: 400,
-    color: muted,
-    lineHeightMultiplier: 1.55
+  // 1. Magazine Hero Banner with 60/30/10 Color Proportion Bar
+  const groundHex = input.colors[0]?.hex ?? palette.bg
+  const surfaceHex = input.colors[1]?.hex ?? palette.cardBg
+  buildHeroBanner(store.graph, root.id, innerWidth, palette, {
+    title: input.title,
+    aestheticDirection: input.aestheticDirection,
+    proportionHexes: [groundHex, surfaceHex, accent],
+    componentCount: input.components.length
   })
 
-  // Color Palette Grid (4 columns for crisp breathing room)
+  // 2. Color Palette Grid (4 columns)
   if (input.colors.length > 0) {
     const colorSection = store.graph.createNode('FRAME', root.id, {
       name: 'Color Tokens',
       width: innerWidth,
-      height: 140,
+      height: 150,
       fills: [],
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
@@ -255,12 +179,12 @@ export function buildDesignSystemBoard(
       width: innerWidth,
       fontSize: 14,
       fontWeight: 600,
-      color: fg
+      color: palette.fg
     })
     const swatchRow = store.graph.createNode('FRAME', colorSection.id, {
       name: 'Swatches',
       width: innerWidth,
-      height: 110,
+      height: 120,
       fills: [],
       layoutMode: 'HORIZONTAL',
       layoutWrap: 'WRAP',
@@ -276,10 +200,10 @@ export function buildDesignSystemBoard(
       const swatchCard = store.graph.createNode('FRAME', swatchRow.id, {
         name: `Swatch ${token.name}`,
         width: swatchCardW,
-        height: 108,
-        fills: solidFill(cardBg),
-        strokes: solidStroke(border),
-        cornerRadius: 12,
+        height: 122,
+        fills: solidFill(palette.cardBg),
+        strokes: solidStroke(palette.border),
+        cornerRadius: 14,
         layoutMode: 'VERTICAL',
         primaryAxisSizing: 'HUG',
         counterAxisSizing: 'FIXED',
@@ -292,11 +216,11 @@ export function buildDesignSystemBoard(
       store.graph.createNode('RECTANGLE', swatchCard.id, {
         name: 'Color Chip',
         width: swatchInnerW,
-        height: 44,
-        cornerRadius: 8,
+        height: 54,
+        cornerRadius: 9,
         layoutAlignSelf: 'STRETCH',
         fills: solidFill(token.hex),
-        strokes: solidStroke(border, 1, 0.5)
+        strokes: solidStroke(palette.border, 1, 0.5)
       })
       addWrappedText(store.graph, swatchCard.id, {
         name: 'Token Name',
@@ -304,77 +228,33 @@ export function buildDesignSystemBoard(
         width: swatchInnerW,
         fontSize: 12,
         fontWeight: 600,
-        color: fg,
+        color: palette.fg,
         lineHeightMultiplier: 1.35
       })
       addWrappedText(store.graph, swatchCard.id, {
         name: 'Token Hex',
-        text: token.role ? `${token.hex} · ${token.role}` : token.hex,
+        text: token.role ? `${token.hex.toUpperCase()} · ${token.role}` : token.hex.toUpperCase(),
         width: swatchInnerW,
         fontSize: 11,
         fontWeight: 400,
-        color: muted,
+        color: palette.muted,
         lineHeightMultiplier: 1.45
       })
     }
   }
 
-  // Typography & Surface Rules (2 columns)
-  const twoColW = Math.floor((innerWidth - 14) / 2)
-  const twoColInnerW = twoColW - 32
-  const rulesRow = store.graph.createNode('FRAME', root.id, {
-    name: 'Typography & Surface Rules',
-    width: innerWidth,
-    height: 120,
-    fills: [],
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'HUG',
-    counterAxisAlign: 'MIN',
-    layoutAlignSelf: 'STRETCH',
-    itemSpacing: 14
+  // 3. Live Type Specimen & Visual Spacing/Radius Scale
+  buildTypeAndScaleRow(store.graph, root.id, innerWidth, palette, {
+    typography: input.typography,
+    surfaceRules: input.surfaceRules
   })
-  for (const [label, body] of [
-    ['Typography Scale', input.typography],
-    ['Surface, Radius & Elevation', input.surfaceRules]
-  ] as const) {
-    const ruleCard = store.graph.createNode('FRAME', rulesRow.id, {
-      name: label,
-      width: twoColW,
-      height: 110,
-      fills: solidFill(cardBg),
-      strokes: solidStroke(border),
-      cornerRadius: 12,
-      layoutMode: 'VERTICAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'FIXED',
-      paddingTop: 16,
-      paddingRight: 16,
-      paddingBottom: 16,
-      paddingLeft: 16,
-      itemSpacing: 8
-    })
-    addWrappedText(store.graph, ruleCard.id, {
-      name: `${label} Label`,
-      text: label,
-      width: twoColInnerW,
-      fontSize: 13,
-      fontWeight: 600,
-      color: fg,
-      lineHeightMultiplier: 1.35
-    })
-    addWrappedText(store.graph, ruleCard.id, {
-      name: `${label} Body`,
-      text: body,
-      width: twoColInnerW,
-      fontSize: 12,
-      fontWeight: 400,
-      color: muted,
-      lineHeightMultiplier: 1.55
-    })
-  }
 
-  // Selected Local UI/UX Components Grid (2 columns)
+  // 4. Live Rendered UI & UX Component Specimens
+  buildLiveComponentSpecimens(store.graph, root.id, innerWidth, palette)
+
+  // 5. Selected Local UI/UX Component Cards (2 columns)
+  const twoColW = Math.floor((innerWidth - 14) / 2)
+  const twoColInnerW = twoColW - 36
   const compSection = store.graph.createNode('FRAME', root.id, {
     name: 'Selected UI/UX Components',
     width: innerWidth,
@@ -392,7 +272,7 @@ export function buildDesignSystemBoard(
     width: innerWidth,
     fontSize: 14,
     fontWeight: 600,
-    color: fg
+    color: palette.fg
   })
   const compGrid = store.graph.createNode('FRAME', compSection.id, {
     name: 'Component Cards',
@@ -413,27 +293,59 @@ export function buildDesignSystemBoard(
     const card = store.graph.createNode('FRAME', compGrid.id, {
       name: `${item.packName} · ${item.componentName}`,
       width: twoColW,
-      height: 136,
-      fills: solidFill(cardBg),
-      strokes: solidStroke(border),
-      cornerRadius: 12,
+      height: 144,
+      fills: solidFill(palette.cardBg),
+      strokes: solidStroke(palette.border),
+      cornerRadius: 14,
       layoutMode: 'VERTICAL',
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'FIXED',
       paddingTop: 16,
-      paddingRight: 16,
+      paddingRight: 18,
       paddingBottom: 16,
-      paddingLeft: 16,
-      itemSpacing: 6
+      paddingLeft: 18,
+      itemSpacing: 7
     })
-    addWrappedText(store.graph, card.id, {
-      name: 'Source Pack',
-      text: `${item.packName} · ${item.kind}`,
+    const metaRow = store.graph.createNode('FRAME', card.id, {
+      name: 'Pack & Kind',
       width: twoColInnerW,
+      height: 20,
+      fills: [],
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG',
+      counterAxisAlign: 'CENTER',
+      itemSpacing: 8
+    })
+    const kindPill = store.graph.createNode('FRAME', metaRow.id, {
+      name: 'Kind Badge',
+      width: 48,
+      height: 18,
+      fills: solidFill(palette.accent, 0.14),
+      cornerRadius: 999,
+      layoutMode: 'HORIZONTAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG',
+      paddingTop: 2,
+      paddingRight: 8,
+      paddingBottom: 2,
+      paddingLeft: 8
+    })
+    addInlineLabel(store.graph, kindPill.id, {
+      name: 'Kind Text',
+      text: item.kind.toUpperCase(),
+      width: 40,
+      fontSize: 9,
+      fontWeight: 700,
+      color: palette.accent
+    })
+    addInlineLabel(store.graph, metaRow.id, {
+      name: 'Pack Name',
+      text: item.packName,
+      width: 140,
       fontSize: 11,
       fontWeight: 600,
-      color: accent,
-      lineHeightMultiplier: 1.35
+      color: palette.muted
     })
     addWrappedText(store.graph, card.id, {
       name: 'Component Name',
@@ -441,7 +353,7 @@ export function buildDesignSystemBoard(
       width: twoColInnerW,
       fontSize: 14,
       fontWeight: 600,
-      color: fg,
+      color: palette.fg,
       lineHeightMultiplier: 1.35
     })
     addWrappedText(store.graph, card.id, {
@@ -450,7 +362,7 @@ export function buildDesignSystemBoard(
       width: twoColInnerW,
       fontSize: 12,
       fontWeight: 400,
-      color: muted,
+      color: palette.muted,
       lineHeightMultiplier: 1.5
     })
     addWrappedText(store.graph, card.id, {
@@ -459,7 +371,7 @@ export function buildDesignSystemBoard(
       width: twoColInnerW,
       fontSize: 11,
       fontWeight: 400,
-      color: muted,
+      color: palette.muted,
       lineHeightMultiplier: 1.5
     })
   }

@@ -21,6 +21,7 @@ import {
 import { AGENT_STEP_LIMIT_MIN, AGENT_STEP_LIMIT_MAX } from '@/app/ai/reply/schema'
 import { resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import {
+  setConfirmDesignSystemFirst,
   setDesignSystemFirst,
   setPreferLocalUIUXLibrary,
   uiuxPackPreferences
@@ -82,6 +83,10 @@ const preferLocalUIUXLibrary = computed({
 const designSystemFirstOnCanvas = computed({
   get: () => uiuxPackPreferences.value.designSystemFirst,
   set: (value: boolean) => setDesignSystemFirst(value)
+})
+const confirmDesignSystemBeforeDraw = computed({
+  get: () => uiuxPackPreferences.value.confirmDesignSystemFirst,
+  set: (value: boolean) => setConfirmDesignSystemFirst(value)
 })
 </script>
 
@@ -171,6 +176,18 @@ const designSystemFirstOnCanvas = computed({
           v-model="designSystemFirstOnCanvas"
           :label="ai.uiuxPacksDesignSystemFirst"
           data-test-id="settings-uiux-design-system-first"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.uiuxPacksConfirmBeforeDraw"
+        :description="ai.uiuxPacksConfirmBeforeDrawHint"
+        :modified="!confirmDesignSystemBeforeDraw"
+        @reset="confirmDesignSystemBeforeDraw = true"
+      >
+        <AppSwitch
+          v-model="confirmDesignSystemBeforeDraw"
+          :label="ai.uiuxPacksConfirmBeforeDraw"
+          data-test-id="settings-uiux-confirm-before-draw"
         />
       </SettingsRow>
       <SettingsRow

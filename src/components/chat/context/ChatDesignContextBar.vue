@@ -14,6 +14,10 @@ import {
   type ExploreOptionCount
 } from '@/app/ai/memory'
 import { setTeamParallelMode, teamParallelMode } from '@/app/ai/team'
+import {
+  confirmDesignSystemContract,
+  useDocumentDesignSystemContract
+} from '@/app/ai/uiux-packs/contract'
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
 import { activeTab } from '@/app/tabs'
@@ -22,6 +26,10 @@ import ChatDesignMemoryPopover from './ChatDesignMemoryPopover.vue'
 import ChatDesignSystemPopover from './ChatDesignSystemPopover.vue'
 import ChatUIUXPacksPopover from './ChatUIUXPacksPopover.vue'
 
+const emit = defineEmits<{
+  confirmDesignSystem: [prompt: string]
+}>()
+
 const ai = useMessages('ai')
 
 const documentKey = computed<string | null>(() => {
@@ -29,6 +37,29 @@ const documentKey = computed<string | null>(() => {
   if (tab?.kind !== 'document' || tab.store.state.preparation) return null
   return chatDocumentId(tab.store)
 })
+
+const designSystemContract = useDocumentDesignSystemContract(() => documentKey.value)
+const pendingDesignSystem = computed(() => {
+  const contract = designSystemContract.value
+  if (!contract || contract.confirmed) return null
+  return contract
+})
+
+function focusDesignSystemBoard(): void {
+  const contract = pendingDesignSystem.value
+  const store = getActiveEditorStoreOrNull()
+  if (!contract || !store) return
+  if (!store.graph.getNode(contract.boardFrameId)) return
+  store.select([contract.boardFrameId])
+  store.zoomToSelection()
+}
+
+function approveDesignSystem(): void {
+  const key = documentKey.value
+  if (!key) return
+  confirmDesignSystemContract(key)
+  emit('confirmDesignSystem', ai.value.dsBannerConfirmPrompt)
+}
 
 const exploreOptions = computed(() => {
   const tab = activeTab.value
@@ -68,6 +99,38 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
 
 <template>
   <div v-if="documentKey" class="flex shrink-0 flex-col gap-1 px-3 pt-1">
+    <!-- Design System Checkpoint Banner: lets user inspect & confirm before drawing screens -->
+    <div
+      v-if="pendingDesignSystem"
+      data-test-id="chat-ds-checkpoint-banner"
+      class="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-border/80 bg-panel-secondary/75 px-2.5 py-1.5"
+    >
+      <div class="flex min-w-0 items-center gap-1.5">
+        <icon-ph-sparkle class="size-3.5 shrink-0 text-surface" aria-hidden="true" />
+        <span class="truncate text-3xs font-medium text-surface">
+          {{ ai.dsBannerPending({ title: pendingDesignSystem.title }) }}
+        </span>
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          data-test-id="chat-ds-focus-btn"
+          class="rounded-md border border-border bg-canvas px-2 py-0.5 text-4xs font-medium text-muted transition-colors hover:bg-hover hover:text-surface"
+          @click="focusDesignSystemBoard"
+        >
+          {{ ai.dsBannerFocus }}
+        </button>
+        <button
+          type="button"
+          data-test-id="chat-ds-confirm-btn"
+          class="rounded-md bg-surface px-2 py-0.5 text-4xs font-semibold text-canvas transition-opacity hover:opacity-90"
+          @click="approveDesignSystem"
+        >
+          {{ ai.dsBannerConfirm }}
+        </button>
+      </div>
+    </div>
+
     <!-- Compare & Adopt bar appears automatically when >= 2 [Option A/B/...] frames sit on the page -->
     <div
       v-if="exploreOptions.length >= 2"
