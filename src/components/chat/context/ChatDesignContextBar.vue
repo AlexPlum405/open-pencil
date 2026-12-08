@@ -289,50 +289,41 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
       </div>
     </div>
 
-    <!-- Dual-Track Mode Switcher + Single-row sleek toolbar -->
-    <div class="@container flex h-7 min-w-0 items-center justify-between gap-1">
-      <div class="flex min-w-0 items-center gap-0.5">
-        <!-- Dual-track segmented control: Figma Static vs HTML Interactive -->
-        <div
-          class="inline-flex h-6 shrink-0 items-center rounded-md border border-border/70 bg-panel-secondary/70 p-0.5"
-          data-test-id="chat-output-mode-switch"
+    <!-- Row 1: Dual-Track Mode Switcher (left) + Team / Explore (right) -->
+    <div class="@container flex h-7 min-w-0 items-center justify-between gap-1.5">
+      <div
+        class="inline-flex h-6 shrink-0 items-center rounded-md border border-border/70 bg-panel-secondary/70 p-0.5"
+        data-test-id="chat-output-mode-switch"
+      >
+        <button
+          type="button"
+          data-test-id="chat-mode-figma"
+          class="h-5 rounded px-1.5 text-4xs font-medium whitespace-nowrap transition-colors"
+          :class="
+            outputMode === 'figma'
+              ? 'bg-canvas text-surface shadow-2xs'
+              : 'text-muted hover:text-surface'
+          "
+          aria-label="Figma 静态设计稿（普通预览）"
+          @click="switchOutputMode('figma')"
         >
-          <button
-            type="button"
-            data-test-id="chat-mode-figma"
-            class="h-5 rounded px-1.5 text-4xs font-medium whitespace-nowrap transition-colors"
-            :class="
-              outputMode === 'figma'
-                ? 'bg-canvas text-surface shadow-2xs'
-                : 'text-muted hover:text-surface'
-            "
-            aria-label="Figma 静态设计稿（普通预览）"
-            @click="switchOutputMode('figma')"
-          >
-            Figma 稿
-          </button>
-          <button
-            type="button"
-            data-test-id="chat-mode-html"
-            class="h-5 rounded px-1.5 text-4xs font-medium whitespace-nowrap transition-colors"
-            :class="
-              outputMode === 'html'
-                ? 'bg-canvas text-surface shadow-2xs'
-                : 'text-muted hover:text-surface'
-            "
-            aria-label="HTML 交互原型（支持真实点击与动效试玩）"
-            @click="switchOutputMode('html')"
-          >
-            HTML 交互
-          </button>
-        </div>
-
-        <ChatDesignSystemPopover :document-key="documentKey" />
-        <ChatUIUXPacksPopover />
-        <ChatDesignMemoryPopover :document-key="documentKey" />
+          Figma 稿
+        </button>
+        <button
+          type="button"
+          data-test-id="chat-mode-html"
+          class="h-5 rounded px-1.5 text-4xs font-medium whitespace-nowrap transition-colors"
+          :class="
+            outputMode === 'html'
+              ? 'bg-canvas text-surface shadow-2xs'
+              : 'text-muted hover:text-surface'
+          "
+          aria-label="HTML 交互原型（支持真实点击与动效试玩）"
+          @click="switchOutputMode('html')"
+        >
+          HTML 交互
+        </button>
       </div>
-
-      <span class="h-3 w-px shrink-0 bg-border/60" aria-hidden="true" />
 
       <div class="flex shrink-0 items-center gap-0.5">
         <button
@@ -349,7 +340,7 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
           @click="setTeamParallelMode(!teamParallelMode)"
         >
           <icon-ph-users-three class="size-3.5 shrink-0" aria-hidden="true" />
-          <span class="hidden @[22rem]:inline">{{ ai.teamModeTrigger }}</span>
+          <span class="hidden @[19rem]:inline">{{ ai.teamModeTrigger }}</span>
         </button>
 
         <div
@@ -370,7 +361,7 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
             @click="toggleExplore"
           >
             <icon-ph-squares-four class="size-3.5 shrink-0" aria-hidden="true" />
-            <span class="hidden @[19rem]:inline">{{ ai.exploreTrigger }}</span>
+            <span>{{ ai.exploreTrigger }}</span>
           </button>
           <button
             v-if="exploreConfig.enabled"
@@ -384,6 +375,13 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- Row 2: Style · Kits · Memory (plenty of room, never overlaps) -->
+    <div class="@container flex h-6 min-w-0 items-center gap-1">
+      <ChatDesignSystemPopover :document-key="documentKey" />
+      <ChatUIUXPacksPopover />
+      <ChatDesignMemoryPopover :document-key="documentKey" />
     </div>
   </div>
 </template>
