@@ -20,6 +20,7 @@ import { activeTab } from '@/app/tabs'
 
 import ChatDesignMemoryPopover from './ChatDesignMemoryPopover.vue'
 import ChatDesignSystemPopover from './ChatDesignSystemPopover.vue'
+import ChatUIUXPacksPopover from './ChatUIUXPacksPopover.vue'
 
 const ai = useMessages('ai')
 
@@ -102,6 +103,7 @@ async function adoptOption(nodeId: string, label: string): Promise<void> {
     <div class="@container flex min-w-0 items-center justify-between gap-1">
       <div class="flex min-w-0 items-center gap-1">
         <ChatDesignSystemPopover :document-key="documentKey" />
+        <ChatUIUXPacksPopover />
         <ChatDesignMemoryPopover :document-key="documentKey" />
       </div>
 

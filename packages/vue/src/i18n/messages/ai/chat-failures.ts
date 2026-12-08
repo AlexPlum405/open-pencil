@@ -20,5 +20,19 @@ export const aiChatFailureDefaults = {
   requestRetriesCustom: 'Custom…',
   requestRetriesHint:
     'Maximum automatic retries when a model request fails or the response stream drops mid-reply (0 disables retries).',
-  requestRetriesRange: params('Enter a whole number from {min} to {max}.')
+  requestRetriesRange: params('Enter a whole number from {min} to {max}.'),
+  uiuxPacksTrigger: 'UI/UX Kits',
+  uiuxPacksTitle: 'Local UI/UX Libraries',
+  uiuxPacksPreferLocal: 'Prefer local UI/UX libraries',
+  uiuxPacksPreferLocalHint:
+    'Instruct AI to pick modern visual components, micro-interactions, and UX patterns from enabled local packs first.',
+  uiuxPacksDesignSystemFirst: 'Design System on canvas first',
+  uiuxPacksDesignSystemFirstHint:
+    'Before drawing product screens, establish a Design System & UI/UX Spec board directly on the canvas.',
+  uiuxPacksCategoryMicro: 'Micro-interactions & Motion',
+  uiuxPacksCategoryUI: 'Modern UI & Motion Kits',
+  uiuxPacksCategoryUX: 'UX Interaction Paradigms',
+  uiuxPacksSelectAll: 'All',
+  uiuxPacksClearAll: 'None',
+  uiuxPacksOpenDemo: 'Open live demo'
 } as const

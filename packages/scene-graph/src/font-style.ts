@@ -99,8 +99,48 @@ export function styleToWeight(style: string | undefined): number {
   return parseFontStyle(style).weight
 }
 
+const GENERIC_CSS_FONT_FAMILIES = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-monospace',
+  'ui-rounded',
+  'emoji',
+  'math',
+  'fangsong'
+])
+
+function stripFontQuotes(name: string): string {
+  const trimmed = name.trim()
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+      (trimmed.startsWith('"') && trimmed.endsWith('"')))
+  ) {
+    return trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
+function primaryFontFamily(family: string): string {
+  if (!family.includes(',') && !family.includes("'") && !family.includes('"')) return family
+  const candidates = family
+    .split(',')
+    .map(stripFontQuotes)
+    .filter((entry) => entry.length > 0)
+  if (candidates.length === 0) return family
+  return (
+    candidates.find((entry) => !GENERIC_CSS_FONT_FAMILIES.has(entry.toLowerCase())) ?? candidates[0]
+  )
+}
+
 export function normalizeFontFamily(family: string): string {
-  return family.replace(/\s+(Variable|\d+(?:pt|px|em))$/i, '')
+  return primaryFontFamily(family).replace(/\s+(Variable|\d+(?:pt|px|em))$/i, '')
 }
 
 /** The name of the standard weight nearest `weight`, from Thin at 100 to Black at 900. */

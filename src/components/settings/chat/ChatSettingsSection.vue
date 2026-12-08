@@ -20,6 +20,11 @@ import {
 } from '@/app/ai/reply/retry-limit'
 import { AGENT_STEP_LIMIT_MIN, AGENT_STEP_LIMIT_MAX } from '@/app/ai/reply/schema'
 import { resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
+import {
+  setDesignSystemFirst,
+  setPreferLocalUIUXLibrary,
+  uiuxPackPreferences
+} from '@/app/ai/uiux-packs/preferences'
 import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 import { DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -70,6 +75,14 @@ const processCollapseOptions = computed(() => [
   { value: 'balanced' as const, label: ai.value.processCollapseBalanced },
   { value: 'verbose' as const, label: ai.value.processCollapseVerbose }
 ])
+const preferLocalUIUXLibrary = computed({
+  get: () => uiuxPackPreferences.value.preferLocalLibrary,
+  set: (value: boolean) => setPreferLocalUIUXLibrary(value)
+})
+const designSystemFirstOnCanvas = computed({
+  get: () => uiuxPackPreferences.value.designSystemFirst,
+  set: (value: boolean) => setDesignSystemFirst(value)
+})
 </script>
 
 <template>
@@ -135,6 +148,30 @@ const processCollapseOptions = computed(() => [
       </SettingsRow>
       <SettingsRow :label="ai.compactAutomatically" :description="ai.compactAutomaticallyHint">
         <AppSwitch v-model="compactAutomatically" :label="ai.compactAutomatically" />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.uiuxPacksPreferLocal"
+        :description="ai.uiuxPacksPreferLocalHint"
+        :modified="!preferLocalUIUXLibrary"
+        @reset="preferLocalUIUXLibrary = true"
+      >
+        <AppSwitch
+          v-model="preferLocalUIUXLibrary"
+          :label="ai.uiuxPacksPreferLocal"
+          data-test-id="settings-uiux-prefer-local"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.uiuxPacksDesignSystemFirst"
+        :description="ai.uiuxPacksDesignSystemFirstHint"
+        :modified="!designSystemFirstOnCanvas"
+        @reset="designSystemFirstOnCanvas = true"
+      >
+        <AppSwitch
+          v-model="designSystemFirstOnCanvas"
+          :label="ai.uiuxPacksDesignSystemFirst"
+          data-test-id="settings-uiux-design-system-first"
+        />
       </SettingsRow>
       <SettingsRow
         :label="ai.tokenUsage"

@@ -19,7 +19,7 @@ import type {
   UIMessage,
   UIMessageChunk
 } from 'ai'
-import { toMerged } from 'es-toolkit'
+import { compact, toMerged } from 'es-toolkit'
 
 import type { AIProviderID, ReasoningEffort } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -36,6 +36,8 @@ import { systemPrompt } from '@/app/ai/chat/system-prompt'
 import type { RunRecorder, RunRecording } from '@/app/ai/chat/trace/recorder'
 import { createAppLogTools, APP_LOG_TOOL_NAMES } from '@/app/ai/diagnostics/logs-tool'
 import { createPrototypeTools, PROTOTYPE_TOOL_NAMES } from '@/app/ai/prototype/tools'
+import { buildUIUXPromptGuidance } from '@/app/ai/uiux-packs/preferences'
+import { createUIUXPackTools, UIUX_PACK_TOOL_NAMES } from '@/app/ai/uiux-packs/tools'
 import { promptCachingOptions } from '@/app/ai/models/caching'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/reasoning/settings'
 import type { ThinkingLevel } from '@/app/ai/models/types'
@@ -264,7 +266,8 @@ export function createToolLoopTransport({
     }),
     ...createUIKitParityTools(store),
     ...createAppLogTools(),
-    ...createPrototypeTools(store)
+    ...createPrototypeTools(store),
+    ...createUIUXPackTools(store)
   }
   // Read again for each message, so skills installed or switched off since apply to the next one.
   // Only skills the model may load: one the user runs by name stays out of the listing and tools.
@@ -272,7 +275,7 @@ export function createToolLoopTransport({
   let offeredSkills = modelSkills()
   // The Design prompt as it was when the chat started, as an agent's session keeps it; a change in
   // Settings applies to the next chat. The skill catalog is read again for each message.
-  const designPrompt = systemPrompt()
+  const designPrompt = systemPrompt(undefined, { includeUIUX: false })
   let instructions = designPrompt
   // The reply in progress; a transport sends one message at a time.
   let run = currentRun(store)
@@ -336,6 +339,7 @@ export function createToolLoopTransport({
       for (const name of UIKIT_TOOL_NAMES) enabledNames.add(name)
       for (const name of APP_LOG_TOOL_NAMES) enabledNames.add(name)
       for (const name of PROTOTYPE_TOOL_NAMES) enabledNames.add(name)
+      for (const name of UIUX_PACK_TOOL_NAMES) enabledNames.add(name)
       preview.clear()
       // Keep the full catalog for validating history; offer only enabled tools to this request.
       const offered = Object.fromEntries(
@@ -475,7 +479,8 @@ export function createToolLoopTransport({
       await skills.refresh()
       offeredSkills = modelSkills()
       const catalog = skillCatalog(offeredSkills)
-      instructions = catalog ? `${designPrompt}\n\n${catalog}` : designPrompt
+      const uiuxGuidance = buildUIUXPromptGuidance()
+      instructions = compact([designPrompt, uiuxGuidance, catalog]).join('\n\n')
       const { sessionId, runId } = diagnosticContext
       const startedRecording =
         sessionId && runId

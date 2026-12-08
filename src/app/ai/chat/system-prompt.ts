@@ -1,5 +1,6 @@
 import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 
+import { buildUIUXPromptGuidance } from '@/app/ai/uiux-packs/preferences'
 import { appPreferences, type PromptPreferences } from '@/app/settings/preferences/store'
 
 import behavior from './system-prompt.md?raw'
@@ -14,11 +15,16 @@ export const BUILT_IN_DESIGN_PROMPT = behavior.trim()
  * indented code examples. Read when a chat starts, so a change applies to the next one.
  */
 export function systemPrompt(
-  design: PromptPreferences['design'] = appPreferences.value.prompts.design
+  design: PromptPreferences['design'] = appPreferences.value.prompts.design,
+  options?: { includeUIUX?: boolean }
 ): string {
   const own = design.text.trim()
   let instructions = [BUILT_IN_DESIGN_PROMPT]
   if (own && design.mode === 'replace') instructions = [own]
   else if (own) instructions = [BUILT_IN_DESIGN_PROMPT, `Instructions from the person:\n\n${own}`]
+  if (options?.includeUIUX !== false) {
+    const uiuxGuidance = buildUIUXPromptGuidance()
+    if (uiuxGuidance) instructions.push(uiuxGuidance)
+  }
   return [...instructions, JSX_REFERENCE].join('\n\n')
 }
