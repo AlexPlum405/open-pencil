@@ -8,6 +8,7 @@ import ToolbarSettingsPanel from '@/components/settings/toolbar/ToolbarSettingsP
 import ImportSettingsSection from './ImportSettingsSection.vue'
 import NavigationSettingsSection from './NavigationSettingsSection.vue'
 import SnappingSettingsSection from './SnappingSettingsSection.vue'
+import WorkspacePanelsSection from './WorkspacePanelsSection.vue'
 
 /** How the canvas and its tools behave: snapping, navigation, importing, and the toolbar. */
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
@@ -28,6 +29,7 @@ watch(
 <template>
   <SettingsPage data-test-id="settings-editor-panel">
     <div class="flex flex-col gap-6">
+      <WorkspacePanelsSection />
       <SnappingSettingsSection />
       <NavigationSettingsSection />
       <ImportSettingsSection />

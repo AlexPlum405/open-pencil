@@ -9,16 +9,12 @@ import {
   enabledUIUXPacks,
   isUIUXPackEnabled,
   setAllUIUXPacks,
-  setConfirmDesignSystemFirst,
-  setDesignSystemFirst,
-  setPreferLocalUIUXLibrary,
   toggleUIUXPack,
   uiuxPackPreferences
 } from '@/app/ai/uiux-packs/preferences'
 import type { UIUXPackCategory } from '@/app/ai/uiux-packs/types'
 import { openExternalLink } from '@/app/shell/ui'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
-import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 const ai = useMessages('ai')
 const open = ref(false)
@@ -29,21 +25,6 @@ const isActive = computed(
     enabledCount.value > 0 &&
     (uiuxPackPreferences.value.preferLocalLibrary || uiuxPackPreferences.value.designSystemFirst)
 )
-
-const preferLocal = computed({
-  get: () => uiuxPackPreferences.value.preferLocalLibrary,
-  set: (value: boolean) => setPreferLocalUIUXLibrary(value)
-})
-
-const designSystemFirst = computed({
-  get: () => uiuxPackPreferences.value.designSystemFirst,
-  set: (value: boolean) => setDesignSystemFirst(value)
-})
-
-const confirmBeforeDraw = computed({
-  get: () => uiuxPackPreferences.value.confirmDesignSystemFirst,
-  set: (value: boolean) => setConfirmDesignSystemFirst(value)
-})
 
 const categories = computed(() => {
   const labels: Record<UIUXPackCategory, string> = {
@@ -117,49 +98,6 @@ function openDemo(url: string): void {
             >
               {{ ai.uiuxPacksClearAll }}
             </button>
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-2 rounded-lg border border-border/80 bg-canvas p-2">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="text-2xs font-medium text-surface">{{ ai.uiuxPacksPreferLocal }}</p>
-              <p class="text-4xs leading-snug text-muted">{{ ai.uiuxPacksPreferLocalHint }}</p>
-            </div>
-            <AppSwitch
-              v-model="preferLocal"
-              :label="ai.uiuxPacksPreferLocal"
-              data-test-id="uiux-packs-prefer-local"
-            />
-          </div>
-          <div class="flex items-start justify-between gap-2 border-t border-border/60 pt-2">
-            <div class="min-w-0 flex-1">
-              <p class="text-2xs font-medium text-surface">{{ ai.uiuxPacksDesignSystemFirst }}</p>
-              <p class="text-4xs leading-snug text-muted">
-                {{ ai.uiuxPacksDesignSystemFirstHint }}
-              </p>
-            </div>
-            <AppSwitch
-              v-model="designSystemFirst"
-              :label="ai.uiuxPacksDesignSystemFirst"
-              data-test-id="uiux-packs-design-system-first"
-            />
-          </div>
-          <div
-            v-if="designSystemFirst"
-            class="flex items-start justify-between gap-2 border-t border-border/60 pt-2"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="text-2xs font-medium text-surface">{{ ai.uiuxPacksConfirmBeforeDraw }}</p>
-              <p class="text-4xs leading-snug text-muted">
-                {{ ai.uiuxPacksConfirmBeforeDrawHint }}
-              </p>
-            </div>
-            <AppSwitch
-              v-model="confirmBeforeDraw"
-              :label="ai.uiuxPacksConfirmBeforeDraw"
-              data-test-id="uiux-packs-confirm-before-draw"
-            />
           </div>
         </div>
 

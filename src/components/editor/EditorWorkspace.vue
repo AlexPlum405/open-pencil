@@ -31,6 +31,8 @@ import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
 import MotionTimeline from '@/components/motion/timeline/MotionTimeline.vue'
 import PropertiesPanel from '@/components/PropertiesPanel.vue'
+import HTMLPrototypeModal from '@/components/prototype/HTMLPrototypeModal.vue'
+import PrototypeQuickActions from '@/components/prototype/PrototypeQuickActions.vue'
 import PresentButton from '@/components/slides/present/PresentButton.vue'
 import PresentView from '@/components/slides/present/PresentView.vue'
 import SlideNotes from '@/components/slides/SlideNotes.vue'
@@ -274,6 +276,7 @@ const { pending: roomPending } = useRoomActions()
         >
           <CollabPanel class="min-w-0 flex-1" />
           <ZoomDropdown />
+          <PrototypeQuickActions />
           <PresentButton />
           <IconButton
             :label="
@@ -317,6 +320,7 @@ const { pending: roomPending } = useRoomActions()
   </div>
 
   <PresentView v-if="store.state.presentation" />
+  <HTMLPrototypeModal />
   <VariablesDialog />
   <StatusesDialog />
   <CommentDeleteDialog />

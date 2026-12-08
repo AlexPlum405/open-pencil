@@ -27,7 +27,8 @@ import type {
   StrokeCap,
   StrokeJoin
 } from '@open-pencil/scene-graph'
-import { BLACK, UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
+import { parseColor } from '@open-pencil/scene-graph/color'
+import { BLACK, TRANSPARENT, UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -66,8 +67,15 @@ function renameAdjustments<To extends string, From extends string>(
   return isEmptyObject(renamed) ? undefined : renamed
 }
 
-export function safeColor(color: Color | Omit<Color, 'a'>): Color {
-  return { r: color.r, g: color.g, b: color.b, a: 'a' in color ? color.a : 1 }
+export function safeColor(color: Color | Omit<Color, 'a'> | string | null | undefined): Color {
+  if (typeof color === 'string') return parseColor(color)
+  if (!color || typeof color !== 'object') return { ...TRANSPARENT }
+  return {
+    r: typeof color.r === 'number' ? color.r : 0,
+    g: typeof color.g === 'number' ? color.g : 0,
+    b: typeof color.b === 'number' ? color.b : 0,
+    a: 'a' in color && typeof color.a === 'number' ? color.a : 1
+  }
 }
 
 function writeMediaPaintFields(paint: Paint, fill: Fill): void {

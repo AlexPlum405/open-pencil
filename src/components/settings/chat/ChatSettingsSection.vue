@@ -23,8 +23,11 @@ import { resolveAgentStepLimit } from '@/app/ai/reply/step-limit'
 import {
   setConfirmDesignSystemFirst,
   setDesignSystemFirst,
+  setOfferGrillMe,
   setPreferLocalUIUXLibrary,
-  uiuxPackPreferences
+  setPrototypeOutputMode,
+  uiuxPackPreferences,
+  type PrototypeOutputMode
 } from '@/app/ai/uiux-packs/preferences'
 import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 import { DEFAULT_APP_PREFERENCES } from '@/app/settings/preferences/store'
@@ -76,6 +79,18 @@ const processCollapseOptions = computed(() => [
   { value: 'balanced' as const, label: ai.value.processCollapseBalanced },
   { value: 'verbose' as const, label: ai.value.processCollapseVerbose }
 ])
+const outputModeOptions = [
+  { value: 'figma' as const, label: 'Figma 静态设计稿（普通预览）' },
+  { value: 'html' as const, label: 'HTML 交互原型（交互式试玩）' }
+]
+const prototypeOutputMode = computed<PrototypeOutputMode>({
+  get: () => uiuxPackPreferences.value.outputMode,
+  set: (value: PrototypeOutputMode) => setPrototypeOutputMode(value)
+})
+const offerGrillMe = computed({
+  get: () => uiuxPackPreferences.value.offerGrillMe,
+  set: (value: boolean) => setOfferGrillMe(value)
+})
 const preferLocalUIUXLibrary = computed({
   get: () => uiuxPackPreferences.value.preferLocalLibrary,
   set: (value: boolean) => setPreferLocalUIUXLibrary(value)
@@ -91,6 +106,76 @@ const confirmDesignSystemBeforeDraw = computed({
 </script>
 
 <template>
+  <SettingsSection data-test-id="settings-ai-design-workflow">
+    <template #title>AI 设计工作流</template>
+    <template #description>控制双轨产出模式、需求澄清（Grill-Me）与 Design System 锁定规范。</template>
+    <SettingsGroup>
+      <SettingsRow
+        label="默认产出模式"
+        description="Figma 轨专注纯净静态视觉稿；HTML 轨产出可点击、带物理动效的单文件交互原型"
+        :modified="prototypeOutputMode !== 'figma'"
+        class="max-sm:flex-col max-sm:items-stretch"
+        @reset="prototypeOutputMode = 'figma'"
+      >
+        <AppSelect
+          v-model="prototypeOutputMode"
+          label="默认产出模式"
+          :options="outputModeOptions"
+          :ui="settingsSelectUI"
+          data-test-id="settings-prototype-output-mode"
+        />
+      </SettingsRow>
+      <SettingsRow
+        label="需求模糊时询问进入 Grill-Me"
+        description="开启后，新需求不够具体时先询问是否多轮澄清本质想法，再给出 3 个设计方案供选择"
+        :modified="!offerGrillMe"
+        @reset="offerGrillMe = true"
+      >
+        <AppSwitch
+          v-model="offerGrillMe"
+          label="需求模糊时询问进入 Grill-Me"
+          data-test-id="settings-offer-grill-me"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.uiuxPacksPreferLocal"
+        :description="ai.uiuxPacksPreferLocalHint"
+        :modified="!preferLocalUIUXLibrary"
+        @reset="preferLocalUIUXLibrary = true"
+      >
+        <AppSwitch
+          v-model="preferLocalUIUXLibrary"
+          :label="ai.uiuxPacksPreferLocal"
+          data-test-id="settings-uiux-prefer-local"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.uiuxPacksDesignSystemFirst"
+        :description="ai.uiuxPacksDesignSystemFirstHint"
+        :modified="!designSystemFirstOnCanvas"
+        @reset="designSystemFirstOnCanvas = true"
+      >
+        <AppSwitch
+          v-model="designSystemFirstOnCanvas"
+          :label="ai.uiuxPacksDesignSystemFirst"
+          data-test-id="settings-uiux-design-system-first"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.uiuxPacksConfirmBeforeDraw"
+        :description="ai.uiuxPacksConfirmBeforeDrawHint"
+        :modified="!confirmDesignSystemBeforeDraw"
+        @reset="confirmDesignSystemBeforeDraw = true"
+      >
+        <AppSwitch
+          v-model="confirmDesignSystemBeforeDraw"
+          :label="ai.uiuxPacksConfirmBeforeDraw"
+          data-test-id="settings-uiux-confirm-before-draw"
+        />
+      </SettingsRow>
+    </SettingsGroup>
+  </SettingsSection>
+
   <SettingsSection>
     <template #title>{{ ai.chatSettings }}</template>
     <SettingsGroup>
@@ -153,42 +238,6 @@ const confirmDesignSystemBeforeDraw = computed({
       </SettingsRow>
       <SettingsRow :label="ai.compactAutomatically" :description="ai.compactAutomaticallyHint">
         <AppSwitch v-model="compactAutomatically" :label="ai.compactAutomatically" />
-      </SettingsRow>
-      <SettingsRow
-        :label="ai.uiuxPacksPreferLocal"
-        :description="ai.uiuxPacksPreferLocalHint"
-        :modified="!preferLocalUIUXLibrary"
-        @reset="preferLocalUIUXLibrary = true"
-      >
-        <AppSwitch
-          v-model="preferLocalUIUXLibrary"
-          :label="ai.uiuxPacksPreferLocal"
-          data-test-id="settings-uiux-prefer-local"
-        />
-      </SettingsRow>
-      <SettingsRow
-        :label="ai.uiuxPacksDesignSystemFirst"
-        :description="ai.uiuxPacksDesignSystemFirstHint"
-        :modified="!designSystemFirstOnCanvas"
-        @reset="designSystemFirstOnCanvas = true"
-      >
-        <AppSwitch
-          v-model="designSystemFirstOnCanvas"
-          :label="ai.uiuxPacksDesignSystemFirst"
-          data-test-id="settings-uiux-design-system-first"
-        />
-      </SettingsRow>
-      <SettingsRow
-        :label="ai.uiuxPacksConfirmBeforeDraw"
-        :description="ai.uiuxPacksConfirmBeforeDrawHint"
-        :modified="!confirmDesignSystemBeforeDraw"
-        @reset="confirmDesignSystemBeforeDraw = true"
-      >
-        <AppSwitch
-          v-model="confirmDesignSystemBeforeDraw"
-          :label="ai.uiuxPacksConfirmBeforeDraw"
-          data-test-id="settings-uiux-confirm-before-draw"
-        />
       </SettingsRow>
       <SettingsRow
         :label="ai.tokenUsage"

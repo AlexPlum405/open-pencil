@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
-import { animatesUnder } from '@open-pencil/scene-graph/motion'
 
 import {
   buildDesignSystemBoard,
@@ -75,15 +74,17 @@ describe('local UI/UX packs', () => {
     setDesignSystemFirst(true)
 
     const both = buildUIUXPromptGuidance()
-    expect(both).toContain('Design-System-First on Canvas')
+    expect(both).toContain('Contemporary Production UI Iron Laws')
     expect(both).toContain('create_design_system_board')
-    expect(both).toContain('Prefer local modern UI/UX libraries')
+    expect(both).toContain('Enabled Local Modern UI/UX Libraries')
     expect(both).toContain('UI Moments')
     expect(both).toContain('Vaul')
 
     setPreferLocalUIUXLibrary(false)
     setDesignSystemFirst(false)
-    expect(buildUIUXPromptGuidance()).toBe('')
+    const minimal = buildUIUXPromptGuidance()
+    expect(minimal).toContain('Contemporary Production UI Iron Laws')
+    expect(minimal).not.toContain('Enabled Local Modern UI/UX Libraries')
 
     setPreferLocalUIUXLibrary(true)
     setDesignSystemFirst(true)
@@ -95,15 +96,11 @@ describe('local UI/UX packs', () => {
     expect(page).toBeDefined()
     let renderCount = 0
     let layoutCount = 0
-    let playedFrameId: string | null = null
     const store: DesignSystemBoardStore = {
       graph,
       state: { currentPageId: page.id },
       runLayoutForNode: () => {
         layoutCount += 1
-      },
-      playMotion: (frameId) => {
-        playedFrameId = frameId
       },
       requestRender: () => {
         renderCount += 1
@@ -142,12 +139,8 @@ describe('local UI/UX packs', () => {
     expect(result.componentCount).toBe(2)
     expect(layoutCount).toBe(1)
     expect(renderCount).toBe(1)
-    expect(playedFrameId).toBe(result.frameId)
     const root = graph.getNode(result.frameId)
     expect(root?.name).toBe('Design System · Fintech Mobile')
-    expect(root?.timeline?.loop).toBe(true)
-    expect(root?.timeline?.autoplay).toBe(true)
-    expect(animatesUnder(graph, result.frameId)).toBe(true)
     expect(graph.getChildren(result.frameId).length).toBeGreaterThanOrEqual(4)
 
     // Verify all TEXT nodes stretch to container width instead of defaulting to 100px narrow boxes.

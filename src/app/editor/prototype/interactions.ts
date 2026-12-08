@@ -53,7 +53,7 @@ export const PROTOTYPE_INTERACTIONS_FIELD = jsonPluginDataField<PrototypeInterac
 )
 
 /** Whether prototype flow connector arrows are always shown across the active canvas. */
-export const showPrototypeFlows = ref(true)
+export const showPrototypeFlows = ref(false)
 
 const DESTINATION_FRAME_TYPES = new Set([
   'FRAME',

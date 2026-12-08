@@ -1,152 +1,82 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 
-import type { EditorStore } from '@/app/editor/active-store'
+import { chatDocumentId } from '@/app/ai/chat/history/document'
 import {
-  collectHotspotsInFrame,
-  isSafePrototypeURL,
-  listPageDestinationFrames,
-  readNodeInteractions,
-  removeNodeInteraction,
-  upsertNodeInteraction,
-  type PrototypeInteraction
-} from '@/app/editor/prototype/interactions'
+  openHTMLPrototypeModal,
+  setHTMLPrototype
+} from '@/app/ai/prototype/html-store'
+import { resolveLiveDesignSystemContract } from '@/app/ai/uiux-packs/contract'
+import {
+  auditHTMLAgainstContract,
+  checkDesignSystemGateForPrototype
+} from '@/app/ai/uiux-packs/gate'
+import type { EditorStore } from '@/app/editor/active-store'
 
-export const PROTOTYPE_TOOL_NAMES: readonly string[] = ['set_interaction', 'list_interactions']
+export const PROTOTYPE_TOOL_NAMES: readonly string[] = ['publish_html_prototype']
 
-export function createPrototypeTools(store: EditorStore) {
+export function createPrototypeTools(store: EditorStore, getCurrentRunId: () => string) {
   return {
-    set_interaction: tool({
+    publish_html_prototype: tool({
       description:
-        'Attach, update, or remove a prototype interaction on a node (click or hover trigger; navigate with transition, open/close overlay modal/drawer, back, or open URL) for interactive Present preview.',
+        'Publish a self-contained, 100% Production-UI interactive HTML/CSS/JS prototype for the current design so the user can experience real clicks, stateful filters, keyboard shortcuts (⌘K), spring animations, hover spotlights, hold-to-confirm, Vaul drawers, and Sonner stacked toasts inside OpenPencil’s embedded HTML Prototype Player.',
       inputSchema: z.object({
-        nodeId: z.string().describe('Target node ID (e.g. a button frame or interactive element)'),
-        trigger: z
-          .enum(['ON_CLICK', 'ON_HOVER'])
-          .optional()
-          .describe('Trigger type: ON_CLICK (default) or ON_HOVER'),
-        action: z
-          .enum(['NAVIGATE', 'OPEN_OVERLAY', 'CLOSE_OVERLAY', 'BACK', 'OPEN_LINK', 'NONE'])
+        title: z.string().describe('Short prototype title (e.g. "Wake")'),
+        html: z
+          .string()
+          .min(100)
           .describe(
-            'NAVIGATE to another frame, OPEN_OVERLAY to show a modal/drawer frame on top, CLOSE_OVERLAY to dismiss the current overlay, BACK to previous screen, OPEN_LINK, or NONE to clear'
+            'Complete self-contained HTML5 document with inline <style> and <script> (no external CDN scripts required). Strictly reuse the locked Design System :root CSS variables (--ds-*) and implement real stateful micro-interactions with zero design jargon or instruction-manual fluff.'
           ),
-        destinationId: z
+        summary: z
           .string()
           .optional()
-          .describe('Destination top-level frame ID when action is NAVIGATE or OPEN_OVERLAY'),
-        transition: z
-          .enum(['INSTANT', 'DISSOLVE', 'SLIDE_LEFT', 'SLIDE_RIGHT', 'SLIDE_UP', 'SLIDE_DOWN'])
+          .describe('Brief summary of the clickable flows and interactive states implemented'),
+        librariesUsed: z
+          .array(z.string())
           .optional()
-          .describe('Transition animation when action is NAVIGATE (default INSTANT)'),
-        overlayPosition: z
-          .enum(['CENTER', 'TOP_CENTER', 'BOTTOM_CENTER', 'LEFT', 'RIGHT'])
-          .optional()
-          .describe('Overlay placement when action is OPEN_OVERLAY (default CENTER)'),
-        overlayBackdrop: z
+          .describe(
+            'Names of the local UI/UX libraries whose interaction patterns were implemented (e.g. ["UI Moments", "CMDK", "Vaul", "Sonner"])'
+          ),
+        autoOpen: z
           .boolean()
           .optional()
-          .describe('Dim background behind overlay when action is OPEN_OVERLAY (default true)'),
-        closeOnOutsideClick: z
-          .boolean()
-          .optional()
-          .describe('Close overlay when clicking outside it (default true)'),
-        url: z
-          .string()
-          .optional()
-          .describe('External http/https URL when action is OPEN_LINK')
+          .describe('Automatically open the embedded HTML Prototype Player modal (default true)')
       }),
-      execute: ({
-        nodeId,
-        trigger = 'ON_CLICK',
-        action,
-        destinationId,
-        transition,
-        overlayPosition,
-        overlayBackdrop,
-        closeOnOutsideClick,
-        url
-      }) => {
-        const node = store.graph.getNode(nodeId)
-        if (!node) return { error: `Node ${nodeId} not found` }
-
-        if (action === 'NONE') {
-          removeNodeInteraction(store, nodeId, trigger)
-          return { ok: true, nodeId, interactions: readNodeInteractions(store.graph.getNode(nodeId)) }
-        }
-
-        if (action === 'NAVIGATE' || action === 'OPEN_OVERLAY') {
-          if (!destinationId) return { error: `destinationId is required for ${action}` }
-          const dest = store.graph.getNode(destinationId)
-          if (!dest) return { error: `Destination node ${destinationId} not found` }
-          const interaction: PrototypeInteraction =
-            action === 'NAVIGATE'
-              ? {
-                  trigger,
-                  action: 'NAVIGATE',
-                  destinationId,
-                  ...(transition ? { transition } : {})
-                }
-              : {
-                  trigger,
-                  action: 'OPEN_OVERLAY',
-                  destinationId,
-                  overlayPosition: overlayPosition ?? 'CENTER',
-                  overlayBackdrop: overlayBackdrop ?? true,
-                  closeOnOutsideClick: closeOnOutsideClick ?? true
-                }
-          upsertNodeInteraction(store, nodeId, interaction)
+      execute: ({ title, html, summary = '', librariesUsed = [], autoOpen = true }) => {
+        const gate = checkDesignSystemGateForPrototype(store, getCurrentRunId())
+        if (gate.blocked) {
           return {
-            ok: true,
-            nodeId,
-            nodeName: node.name,
-            destinationId,
-            destinationName: dest.name,
-            interaction
+            ok: false,
+            code: gate.code,
+            error: gate.message
           }
         }
 
-        if (action === 'OPEN_LINK') {
-          if (!isSafePrototypeURL(url)) {
-            return { error: 'A valid http:// or https:// url is required for OPEN_LINK' }
-          }
-          const interaction: PrototypeInteraction = {
-            trigger,
-            action: 'OPEN_LINK',
-            url: url?.trim()
-          }
-          upsertNodeInteraction(store, nodeId, interaction)
-          return { ok: true, nodeId, nodeName: node.name, interaction }
+        const docId = chatDocumentId(store)
+        const record = setHTMLPrototype(docId, {
+          title,
+          html,
+          summary,
+          librariesUsed
+        })
+        if (autoOpen) {
+          openHTMLPrototypeModal(docId)
         }
 
-        const interaction: PrototypeInteraction = {
-          trigger,
-          action
-        }
-        upsertNodeInteraction(store, nodeId, interaction)
-        return { ok: true, nodeId, nodeName: node.name, interaction }
-      }
-    }),
+        const contract = resolveLiveDesignSystemContract(store)
+        const designSystemAudit = auditHTMLAgainstContract(record.html, contract)
 
-    list_interactions: tool({
-      description:
-        'List all prototype interactions (click and hover) and available destination frames on the current page.',
-      inputSchema: z.object({}),
-      execute: () => {
-        const pageId = store.state.currentPageId
-        const frames = listPageDestinationFrames(store.graph, pageId)
-        const interactions = frames.flatMap((frame) =>
-          collectHotspotsInFrame(store.graph, frame.id).map((hotspot) => {
-            const node = store.graph.getNode(hotspot.nodeId)
-            return {
-              frameId: frame.id,
-              frameName: frame.name,
-              nodeId: hotspot.nodeId,
-              nodeName: node?.name ?? hotspot.nodeId,
-              interactions: readNodeInteractions(node)
-            }
-          })
-        )
-        return { pageId, frames, interactions }
+        return {
+          ok: true,
+          docId,
+          version: record.version,
+          title: record.title,
+          bytes: record.html.length,
+          librariesUsed: record.librariesUsed,
+          opened: autoOpen,
+          designSystemAudit
+        }
       }
     })
   }

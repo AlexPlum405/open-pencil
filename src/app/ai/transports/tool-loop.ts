@@ -281,7 +281,7 @@ export function createToolLoopTransport({
     }),
     ...createUIKitParityTools(store),
     ...createAppLogTools(),
-    ...createPrototypeTools(store),
+    ...createPrototypeTools(store, () => activeTurnRunId),
     ...createUIUXPackTools(store, () => activeTurnRunId)
   }
   // Read again for each message, so skills installed or switched off since apply to the next one.

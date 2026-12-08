@@ -17,7 +17,6 @@ export interface DesignSystemBoardStore {
   graph: SceneGraph
   state: { currentPageId: string }
   runLayoutForNode?(id: string): void
-  playMotion?(frameId: string): void
   requestRender(): void
 }
 
@@ -148,13 +147,7 @@ export function buildDesignSystemBoard(
     paddingRight: padding,
     paddingBottom: padding,
     paddingLeft: padding,
-    itemSpacing: 24,
-    timeline: {
-      duration: 3,
-      autoplay: true,
-      loop: true,
-      muted: false
-    }
+    itemSpacing: 24
   })
 
   // 1. Magazine Hero Banner with 60/30/10 Color Proportion Bar
@@ -385,6 +378,5 @@ export function buildDesignSystemBoard(
 
   store.runLayoutForNode?.(root.id)
   store.requestRender()
-  store.playMotion?.(root.id)
   return { frameId: root.id, frameName, componentCount: input.components.length }
 }

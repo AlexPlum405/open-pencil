@@ -746,6 +746,10 @@ function submitStarterPrompt(text: string): void {
               false
             )
         "
+        @prefill-prompt="
+          (prompt) =>
+            chatInput?.restoreDraft({ modelText: prompt, displayText: prompt, images: [], nodes: [] })
+        "
       />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"

@@ -11,6 +11,7 @@ import { useAIChat } from '@/app/ai/chat/use'
 import { isVersionHistoryOpen } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { countIssues } from '@/app/editor/design-check/issues'
+import { editorPanelPreferences } from '@/app/settings/editor-panels'
 import ChatPanel from '@/components/chat/ChatPanel.vue'
 import { CloudVersionHistory } from '@/components/cloud/integration'
 import propertiesTabsTheme from '@/theme/panel/properties-tabs'
@@ -38,15 +39,21 @@ const commenting = computed(() => store.state.activeTool === 'COMMENT')
 const history = computed(() => isVersionHistoryOpen(store))
 
 /** Whether the document has design lint: a board has none, as FigJam has none. */
-const lints = computed(() => resolveEditorProfile(store.state).lint)
+const lints = computed(
+  () => resolveEditorProfile(store.state).lint && editorPanelPreferences.value.showDesignCheckPanel
+)
 /** Whether the document is a deck, whose slides and layers animate. */
 const animates = computed(() => resolveEditorProfile(store.state).filmstrip)
+/** Whether the Motion keyframe tab is visible for regular designs. */
+const showMotionTab = computed(
+  () => !animates.value && editorPanelPreferences.value.showMotionPanel
+)
 // A board opened on the Lint tab, or a design on the Animate tab, shows Design instead.
 watchEffect(() => {
   if (!lints.value && activeTab.value === 'lint') activeTab.value = 'design'
   if (!animates.value && activeTab.value === 'animate') activeTab.value = 'design'
   // A deck animates on its Animate tab, which takes Motion's place.
-  if (animates.value && activeTab.value === 'motion') activeTab.value = 'design'
+  if (!showMotionTab.value && activeTab.value === 'motion') activeTab.value = 'design'
 })
 
 /** Errors and warnings on the current page; suggestions do not earn an indicator. */
@@ -74,7 +81,7 @@ function syncTabSlider(): void {
 useResizeObserver(tabBarRef, syncTabSlider)
 onMounted(() => void nextTick(syncTabSlider))
 watch(
-  [activeTab, animates, lints, commenting, history],
+  [activeTab, animates, lints, showMotionTab, commenting, history],
   () => {
     void nextTick(syncTabSlider)
   },
@@ -122,7 +129,7 @@ const sliderStyle = computed(() => {
             <span :class="tabStyles.label()">{{ panels.design }}</span>
           </TabsTrigger>
           <TabsTrigger
-            v-if="!animates"
+            v-if="showMotionTab"
             value="motion"
             data-test-id="properties-tab-motion"
             :data-fallback="!sliderStyle || undefined"
