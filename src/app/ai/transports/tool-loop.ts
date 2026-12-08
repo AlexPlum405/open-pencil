@@ -43,7 +43,7 @@ import {
   getDesignSystemContract
 } from '@/app/ai/uiux-packs/contract'
 import { wrapRenderWithDesignSystemGate } from '@/app/ai/uiux-packs/gate'
-import { buildUIUXPromptGuidance } from '@/app/ai/uiux-packs/preferences'
+import { buildUIUXPromptGuidance, uiuxPackPreferences } from '@/app/ai/uiux-packs/preferences'
 import { createUIUXPackTools, UIUX_PACK_TOOL_NAMES } from '@/app/ai/uiux-packs/tools'
 import { promptCachingOptions } from '@/app/ai/models/caching'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/models/reasoning/settings'
@@ -350,7 +350,9 @@ export function createToolLoopTransport({
         )
       )
       if (offeredSkills.length > 0) for (const name of SKILL_TOOL_NAMES) enabledNames.add(name)
-      for (const name of TEAM_TOOL_NAMES) enabledNames.add(name)
+      if (uiuxPackPreferences.value.outputMode !== 'html') {
+        for (const name of TEAM_TOOL_NAMES) enabledNames.add(name)
+      }
       for (const name of UIKIT_TOOL_NAMES) enabledNames.add(name)
       for (const name of APP_LOG_TOOL_NAMES) enabledNames.add(name)
       for (const name of PROTOTYPE_TOOL_NAMES) enabledNames.add(name)

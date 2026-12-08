@@ -23,7 +23,7 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self' 'unsafe-eval' 'wasm-unsafe-eval'",
+        "script-src": "'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
         "worker-src": "'self' blob:",
         "child-src": "'self' blob:",
         "frame-src": "'self' blob: data:",
@@ -36,7 +36,7 @@
         "base-uri": "'self'",
         "form-action": "'self'"
       },
-      "dangerousDisableAssetCspModification": ["style-src"],
+      "dangerousDisableAssetCspModification": ["style-src", "script-src"],
       "capabilities": ["default", "updater", "permission"]
     }
   },

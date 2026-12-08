@@ -288,6 +288,14 @@ export function checkDesignSystemRenderGate(
   currentRunId: string
 ): { blocked: false } | { blocked: true; code: string; message: string } {
   if (!isTopLevelScreenRender(store, input)) return { blocked: false }
+  if (uiuxPackPreferences.value.outputMode === 'html') {
+    return {
+      blocked: true,
+      code: 'HTML_TRACK_ACTIVE',
+      message:
+        'Active output track is Interactive HTML Prototype (outputMode="html"). Do NOT render product screens onto the canvas or dispatch the canvas design team — keep the canvas clean with the Design System board only, and deliver or iterate on the interactive prototype exclusively via `publish_html_prototype`.'
+    }
+  }
   return checkDesignSystemGateForPrototype(store, currentRunId)
 }
 

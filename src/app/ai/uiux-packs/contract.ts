@@ -228,6 +228,8 @@ export function buildActiveContractPrompt(store: EditorStore): string {
     .map((c) => `  - [${c.packName}] ${c.componentName} (${c.kind}): ${c.usage} — ${c.interactionSpec}`)
     .join('\n')
   const cssBlock = buildContractCSSVariables(liveColors)
+  const boardNode = contract.boardFrameId ? store.graph.getNode(contract.boardFrameId) : null
+  const nextScreenX = boardNode ? Math.round(boardNode.x + boardNode.width + 160) : 1600
 
   return [
     `## ACTIVE DESIGN SYSTEM CONTRACT (LOCKED · ${contract.title})`,
@@ -238,6 +240,7 @@ export function buildActiveContractPrompt(store: EditorStore): string {
     `Typography: ${contract.typography}`,
     `Surface / Radius / Elevation: ${contract.surfaceRules}`,
     `Locked Local UI/UX Components:\n${compList}`,
+    `Canvas Placement Rule (Figma Track): Place the first product screen at x >= ${nextScreenX}, y = 0 (strictly to the right of the Design System board so frames never overlap it).`,
     'Compliance Rule: Reuse these exact color tokens, typography hierarchy, and surface rules strictly. NEVER print component names, design jargon, or feature-explainer fluff inside the product UI.'
   ].join('\n')
 }

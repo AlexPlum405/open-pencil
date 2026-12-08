@@ -14,6 +14,7 @@ import {
   type HTMLPickedElementPayload
 } from '@/app/ai/prototype/html-store'
 import { toast } from '@/app/shell/ui'
+import { IS_TAURI } from '@/constants'
 
 type ViewportPreset = 'desktop' | 'tablet' | 'mobile'
 
@@ -145,7 +146,8 @@ function exportHTML(): void {
     >
       <!-- Header toolbar -->
       <div
-        class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-panel px-4"
+        class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-panel"
+        :class="IS_TAURI ? 'ps-20 pe-4' : 'px-4'"
       >
         <!-- Title, Version History & Library pills -->
         <div class="flex min-w-0 items-center gap-2">
