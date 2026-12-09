@@ -91,14 +91,16 @@ function computeBoardOrigin(
   boardWidth: number
 ): Vector {
   const siblings = store.graph.getChildren(pageId).filter((node) => node.visible)
-  if (siblings.length === 0) return { x: 0, y: 0 }
+  // Always place the Design System board in its own negative-X lane so product screens starting
+  // at (0, 0) never collide with it.
+  if (siblings.length === 0) return { x: -(boardWidth + 320), y: 0 }
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   for (const node of siblings) {
     minX = Math.min(minX, node.x)
     minY = Math.min(minY, node.y)
   }
-  return { x: Math.round(minX - boardWidth - 120), y: Math.round(minY) }
+  return { x: Math.round(Math.min(0, minX) - boardWidth - 160), y: Math.round(minY) }
 }
 
 /**

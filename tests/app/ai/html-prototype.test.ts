@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { safeColor } from '@open-pencil/fig/node-change'
 
 import {
+  auditHTMLPrototypeStatic,
   buildPreviewHTMLWithPicker,
   clearHTMLPrototype,
   closeHTMLPrototypeModal,
@@ -96,7 +97,40 @@ describe('HTML interactive prototype store, versioning & element picker', () => 
 
     const previewWithPicker = buildPreviewHTMLWithPicker(v2.html)
     expect(previewWithPicker).toContain('openpencil:picked')
+    expect(previewWithPicker).toContain('openpencil:log')
+    expect(previewWithPicker).toContain('openpencil:highlight')
+    expect(previewWithPicker).toContain('data-op-screen')
     expect(v2.html).not.toContain('openpencil:picked')
+
+    const staticAudit = auditHTMLPrototypeStatic(
+      '<html><body><button data-op-go="detail">Open</button><section data-op-screen="detail"></section></body></html>',
+      [
+        {
+          target: 'Hero Card',
+          selector: '.hero-card',
+          trigger: 'hover',
+          effect: 'translateY(-4px) 上浮',
+          timing: '200ms ease',
+          sourceKind: 'library',
+          packName: 'COSS UI'
+        },
+        {
+          target: 'Search',
+          trigger: 'keydown',
+          effect: 'Open palette',
+          timing: '160ms',
+          sourceKind: 'custom'
+        }
+      ]
+    )
+    expect(staticAudit.hasInteractivePath).toBe(true)
+    expect(staticAudit.usesHardDisplayNoneSwitch).toBe(false)
+    expect(staticAudit.motionProvenance.libraryCount).toBe(1)
+    expect(staticAudit.motionProvenance.customCount).toBe(1)
+    expect(staticAudit.motionProvenance.driftWarnings.length).toBe(1)
+
+    const placeholderViolations = auditProductionUIText(['测试文本', 'probe slot', 'TODO replace'])
+    expect(placeholderViolations.length).toBe(3)
 
     queueHTMLPickPrompt({ tag: 'button', text: '归档', selector: 'button.primary', classes: '.primary' })
     expect(pendingHTMLPickPrompt.value).toContain('<button>「归档」')

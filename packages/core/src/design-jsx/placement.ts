@@ -1,7 +1,8 @@
 import { omit } from 'es-toolkit'
 
 import { reconcileRenderedLayers, type RenderResult } from '@open-pencil/design-jsx'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { findPageId } from '#core/io/subgraph'
 import { layoutAuthoredNodes } from '#core/layout'
@@ -32,6 +33,31 @@ function validateInsertIndex(index: number | undefined): void {
   }
 }
 
+function resolveInitialCoordinates(
+  graph: SceneGraph,
+  parent: SceneNode,
+  replacement: SceneNode | undefined,
+  input: RenderPlacementInput
+): Partial<Vector> {
+  const x = input.x ?? replacement?.x
+  const y = input.y ?? replacement?.y
+  if (replacement || parent.type !== 'CANVAS' || x !== undefined || y !== undefined) {
+    return { x, y }
+  }
+  const visibleSiblings = graph
+    .getChildren(parent.id)
+    .filter((node) => node.visible && node.width > 0 && node.height > 0)
+  const originOccupied = visibleSiblings.some(
+    (node) => node.x <= 40 && node.x + node.width > 0 && node.y <= 40 && node.y + node.height > 0
+  )
+  if (!originOccupied) return { x, y }
+  let maxRight = 0
+  for (const node of visibleSiblings) {
+    if (node.x + node.width > maxRight) maxRight = node.x + node.width
+  }
+  return { x: Math.round(maxRight + 120), y: 0 }
+}
+
 /** Resolve before creating nodes: replacement geometry/order must come from the original layout. */
 export function resolveRenderPlacement(
   graph: SceneGraph,
@@ -47,14 +73,16 @@ export function resolveRenderPlacement(
   if (!parent || !pageId) throw new Error('Render parent does not belong to a page')
   const insertIndex = replacement ? parent.childIds.indexOf(replacement.id) : input.insert_index
   validateInsertIndex(insertIndex)
+  const coords = resolveInitialCoordinates(graph, parent, replacement, input)
+
   return {
     parentId,
     deferLayout: true,
     pageId,
     replaceId: replacement?.id,
     insertIndex,
-    x: input.x ?? replacement?.x,
-    y: input.y ?? replacement?.y
+    x: coords.x,
+    y: coords.y
   }
 }
 
@@ -162,6 +190,44 @@ function reconcileOrUndo(graph: SceneGraph, results: RenderResult[], replaceId: 
   }
 }
 
+function collectImageFillsByName(graph: SceneGraph, rootId: string): Map<string, Fill[]> {
+  const saved = new Map<string, Fill[]>()
+  const visit = (nodeId: string): void => {
+    const node = graph.getNode(nodeId)
+    if (!node) return
+    const imageFills = node.fills.filter((fill) => fill.type === 'IMAGE')
+    if (imageFills.length > 0) {
+      const key = node.name.trim().toLowerCase()
+      if (key && !saved.has(key)) saved.set(key, imageFills)
+    }
+    for (const childId of node.childIds) visit(childId)
+  }
+  visit(rootId)
+  return saved
+}
+
+function restoreImageFills(
+  graph: SceneGraph,
+  rootIds: readonly string[],
+  savedByName: ReadonlyMap<string, Fill[]>
+): void {
+  if (savedByName.size === 0) return
+  const visit = (nodeId: string): void => {
+    const node = graph.getNode(nodeId)
+    if (!node) return
+    const hasImage = node.fills.some((fill) => fill.type === 'IMAGE')
+    if (!hasImage) {
+      const key = node.name.trim().toLowerCase()
+      const preserved = key ? savedByName.get(key) : undefined
+      if (preserved && preserved.length > 0) {
+        graph.updateNode(node.id, { fills: [...preserved] })
+      }
+    }
+    for (const childId of node.childIds) visit(childId)
+  }
+  for (const id of rootIds) visit(id)
+}
+
 /**
  * Fold the rendered roots into the layer they replace, so it keeps its id and the layers written
  * with `keepChildren` keep their children. A render that cannot is undone and throws.
@@ -171,9 +237,15 @@ function replaceWithRendered(
   results: RenderResult[],
   placement: RenderPlacement & { replaceId: string }
 ): RenderResult[] {
+  const preservedImages = collectImageFillsByName(graph, placement.replaceId)
   const { ids } = reconcileOrUndo(graph, results, placement.replaceId)
   const finished = results.map((result) =>
     finishedResult(graph, result, ids.get(result.id) ?? result.id)
+  )
+  restoreImageFills(
+    graph,
+    finished.map((item) => item.id),
+    preservedImages
   )
   // The replaced layer stays where it was, after the roots rendered in front of it.
   if (placement.insertIndex !== undefined) {

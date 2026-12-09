@@ -10,6 +10,7 @@ import type { ChatMessagePart } from '@/app/ai/chat/tool-calls/display'
 import { currentRun, runPageId } from '@/app/ai/reply/run'
 import { aiToolDefinitions } from '@/app/ai/tools/catalog'
 import { runEditorTool } from '@/app/ai/tools/runner'
+import { auditProductionUIText } from '@/app/ai/uiux-packs/gate'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import type { EditorStore } from '@/app/editor/active-store'
 import { addAgent, agentPlacement, localAgentColor } from '@/app/presence/registry'
@@ -181,7 +182,28 @@ export async function runDesignTeamWorker(
       prompt: `Build section "${task.title}" inside slot "${task.slotNodeId}".\n\nBrief:\n${task.brief}`,
       abortSignal: signal
     })
-    const summary = result.text.trim() || `Completed "${task.title}" in node ${currentRootId}.`
+    const baseSummary = result.text.trim() || `Completed "${task.title}" in node ${currentRootId}.`
+    const slotNode = store.graph.getNode(currentRootId)
+    const collectedTexts: string[] = []
+    const collectSubtreeText = (nodeId: string): void => {
+      const node = store.graph.getNode(nodeId)
+      if (!node || !node.visible) return
+      if (node.type === 'TEXT' && node.text.trim()) collectedTexts.push(node.text)
+      for (const childId of node.childIds) collectSubtreeText(childId)
+    }
+    if (slotNode) collectSubtreeText(slotNode.id)
+    const copyViolations = auditProductionUIText(collectedTexts)
+    const postCheckWarnings: string[] = []
+    if (!slotNode || slotNode.childIds.length === 0) {
+      postCheckWarnings.push(`Slot "${currentRootId}" is empty after worker run.`)
+    }
+    if (copyViolations.length > 0) {
+      postCheckWarnings.push(`Copy/placeholder violations detected: ${copyViolations.join('; ')}`)
+    }
+    const summary =
+      postCheckWarnings.length > 0
+        ? `${baseSummary}\n[PostCheck Warning] ${postCheckWarnings.join(' | ')}`
+        : baseSummary
     parts.push({ type: 'text', text: summary })
     updateCursor('idle', [currentRootId])
     emitTranscript('idle')

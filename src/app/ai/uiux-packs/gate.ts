@@ -55,6 +55,18 @@ const INSTRUCTION_FLUFF_PATTERNS: readonly RegExp[] = [
   /Lorem\s+ipsum/i
 ]
 
+const PLACEHOLDER_TEXT_PATTERNS: readonly RegExp[] = [
+  /测试文本/,
+  /\bprobe\b/i,
+  /\bTODO\b/,
+  /\bTBD\b/,
+  /示例文案/,
+  /\bdummy\b/i
+]
+
+const SEMANTIC_COLOR_EXEMPT_NAME_RE =
+  /(?:code|syntax|terminal|snippet|illustration|artwork|avatar|chart|graph|sparkline|badge|status|photo|cover|thumbnail)/i
+
 function rgbDistance(a: ColorRGB, b: ColorRGB): number {
   return Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b)
 }
@@ -82,6 +94,10 @@ export function auditProductionUIText(texts: readonly string[]): string[] {
     for (const pattern of INSTRUCTION_FLUFF_PATTERNS) {
       const match = text.match(pattern)
       if (match) violations.add(`说明书废话: "${match[0]}"`)
+    }
+    for (const pattern of PLACEHOLDER_TEXT_PATTERNS) {
+      const match = text.match(pattern)
+      if (match) violations.add(`占位文本: "${match[0]}"`)
     }
     if (violations.size >= 8) break
   }
@@ -155,23 +171,34 @@ export function auditNodesAgainstContract(
     if (!matches) offPalette.add(colorToHex(c).toUpperCase())
   }
 
-  const visit = (nodeId: string): void => {
+  const visit = (nodeId: string, exemptFromPalette = false): void => {
     const node = store.graph.getNode(nodeId)
     if (!node || !node.visible) return
     checkedNodes += 1
-    for (const fill of node.fills) {
-      if (fill.type !== 'SOLID' || !fill.visible || fill.opacity < 0.05) continue
-      checkColor(fill.color)
-    }
-    for (const stroke of node.strokes) {
-      if (!stroke.visible || stroke.opacity < 0.05) continue
-      checkColor(stroke.color)
+
+    const hasImageFill = node.fills.some((fill) => fill.type === 'IMAGE' && fill.visible)
+    const isSemanticArtwork =
+      exemptFromPalette ||
+      hasImageFill ||
+      node.type === 'VECTOR' ||
+      node.type === 'BOOLEAN_OPERATION' ||
+      SEMANTIC_COLOR_EXEMPT_NAME_RE.test(node.name)
+
+    if (!isSemanticArtwork) {
+      for (const fill of node.fills) {
+        if (fill.type !== 'SOLID' || !fill.visible || fill.opacity < 0.05) continue
+        checkColor(fill.color)
+      }
+      for (const stroke of node.strokes) {
+        if (!stroke.visible || stroke.opacity < 0.05) continue
+        checkColor(stroke.color)
+      }
     }
     if (node.type === 'TEXT' && node.text) {
       collectedTexts.push(node.text)
     }
     for (const child of store.graph.getChildren(nodeId)) {
-      visit(child.id)
+      visit(child.id, isSemanticArtwork)
     }
   }
 

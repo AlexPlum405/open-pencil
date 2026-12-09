@@ -60,7 +60,8 @@ const CATEGORY_LABELS: Record<DiagnosticCategory, keyof typeof messages.value> =
   mcp: 'categoryMCP',
   recovery: 'categoryRecovery',
   performance: 'categoryPerformance',
-  runtime: 'categoryRuntime'
+  runtime: 'categoryRuntime',
+  prototype: 'categoryRuntime'
 }
 
 function categoryLabel(name: DiagnosticCategory): string {

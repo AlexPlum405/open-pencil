@@ -10,6 +10,7 @@ export type DiagnosticCategory =
   | 'recovery'
   | 'performance'
   | 'runtime'
+  | 'prototype'
 
 export type DiagnosticLevel = 'debug' | 'info' | 'warning' | 'error'
 export type DiagnosticValue = string | number | boolean | null

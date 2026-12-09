@@ -2,9 +2,24 @@ import { useLocalStorage } from '@vueuse/core'
 import { compact } from 'es-toolkit'
 import { ref } from 'vue'
 
+import { recordDiagnostic } from '@/app/diagnostics/recorder'
 import { resolveLiveDesignSystemContract } from '@/app/ai/uiux-packs/contract'
+import { BUILT_IN_UIUX_PACKS } from '@/app/ai/uiux-packs/catalog'
 import { enabledUIUXPacks } from '@/app/ai/uiux-packs/preferences'
 import type { EditorStore } from '@/app/editor/active-store'
+
+export type HTMLInteractionTrigger = 'click' | 'hover' | 'keydown' | 'hold' | 'scroll' | 'load'
+
+export interface HTMLInteractionSpec {
+  target: string
+  selector?: string
+  trigger: HTMLInteractionTrigger
+  effect: string
+  timing: string
+  sourceKind: 'library' | 'custom'
+  packName?: string
+  componentName?: string
+}
 
 export interface HTMLPrototypeRecord {
   version: number
@@ -12,7 +27,27 @@ export interface HTMLPrototypeRecord {
   html: string
   summary: string
   librariesUsed: string[]
+  interactions?: HTMLInteractionSpec[]
   updatedAt: number
+}
+
+export interface HTMLPrototypeLogEntry {
+  id: number
+  level: 'info' | 'warning' | 'error'
+  message: string
+  source: string
+  timestamp: number
+}
+
+export interface HTMLStaticAuditResult {
+  hasInteractivePath: boolean
+  usesHardDisplayNoneSwitch: boolean
+  warnings: string[]
+  motionProvenance: {
+    libraryCount: number
+    customCount: number
+    driftWarnings: string[]
+  }
 }
 
 export interface HTMLPrototypeHistory {
@@ -29,7 +64,41 @@ export interface HTMLPickedElementPayload {
 
 const STORAGE_KEY = 'open-pencil:html-prototype:v2'
 const MAX_HTML_VERSIONS = 10
+const MAX_PROTOTYPE_LOGS = 80
 const DOWNLOAD_REVOKE_DELAY_MS = 1000
+let nextLogId = 1
+
+export const htmlPrototypeLogs = ref<HTMLPrototypeLogEntry[]>([])
+
+export function pushHTMLPrototypeLog(
+  level: HTMLPrototypeLogEntry['level'],
+  message: string,
+  source = 'player'
+): void {
+  const cleanMessage = message.trim().slice(0, 500)
+  if (!cleanMessage) return
+  const entry: HTMLPrototypeLogEntry = {
+    id: nextLogId++,
+    level,
+    message: cleanMessage,
+    source,
+    timestamp: Date.now()
+  }
+  htmlPrototypeLogs.value = [...htmlPrototypeLogs.value.slice(-(MAX_PROTOTYPE_LOGS - 1)), entry]
+  recordDiagnostic({
+    category: 'prototype',
+    level,
+    name: 'runtime.error',
+    attributes: {
+      errorName: `PrototypePlayer(${source})`,
+      message: cleanMessage
+    }
+  })
+}
+
+export function clearHTMLPrototypeLogs(): void {
+  htmlPrototypeLogs.value = []
+}
 
 const histories = useLocalStorage<Partial<Record<string, HTMLPrototypeHistory>>>(
   STORAGE_KEY,
@@ -69,13 +138,58 @@ export function normalizeHTMLDocument(rawHTML: string, title: string): string {
   ].join('\n')
 }
 
-const ELEMENT_PICKER_SCRIPT = `<script>
+const PLAYER_HEAD_RUNTIME_SCRIPT = `<script>
+(function(){
+  if (window.__opRuntimeInstalled) return;
+  window.__opRuntimeInstalled = true;
+  function sendLog(level, args, source) {
+    try {
+      var text = Array.prototype.map.call(args, function(item) {
+        if (typeof item === 'string') return item;
+        if (item instanceof Error) return item.message || String(item);
+        try { return JSON.stringify(item); } catch (_) { return String(item); }
+      }).join(' ');
+      window.parent.postMessage({ type: 'openpencil:log', level: level, message: text, source: source || 'console' }, '*');
+    } catch (_) {}
+  }
+  var origLog = console.log;
+  var origWarn = console.warn;
+  var origError = console.error;
+  console.log = function() { sendLog('info', arguments, 'console.log'); origLog && origLog.apply(console, arguments); };
+  console.warn = function() { sendLog('warning', arguments, 'console.warn'); origWarn && origWarn.apply(console, arguments); };
+  console.error = function() { sendLog('error', arguments, 'console.error'); origError && origError.apply(console, arguments); };
+  window.addEventListener('error', function(e) {
+    var msg = (e && e.message) ? (e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')) : 'Resource or script error';
+    sendLog('error', [msg], 'window.onerror');
+  }, true);
+  window.addEventListener('unhandledrejection', function(e) {
+    var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Unhandled promise rejection';
+    sendLog('error', [reason], 'unhandledrejection');
+  });
+  function notifyReady() {
+    window.parent.postMessage({ type: 'openpencil:ready', title: document.title || '' }, '*');
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', notifyReady, { once: true });
+  } else {
+    notifyReady();
+  }
+})();
+</script>`
+
+const ELEMENT_PICKER_SCRIPT = `<style data-op-runtime>
+[data-op-screen]{transition:opacity 220ms cubic-bezier(.22,1,.36,1),transform 240ms cubic-bezier(.22,1,.36,1);}
+[data-op-screen]:not([data-active="true"]){opacity:0;pointer-events:none;position:absolute;inset:0;visibility:hidden;transform:translateY(6px) scale(.99);}
+[data-op-screen][data-active="true"]{opacity:1;pointer-events:auto;visibility:visible;transform:none;}
+</style><script>
 (function(){
   if (window.__opPickerInstalled) return;
   window.__opPickerInstalled = true;
   let active = false;
   let box = null;
   let label = null;
+  let flashBox = null;
+  let flashTimer = null;
   function ensureUI() {
     if (box) return;
     box = document.createElement('div');
@@ -89,6 +203,42 @@ const ELEMENT_PICKER_SCRIPT = `<script>
     if (box) box.style.display = 'none';
     if (label) label.style.display = 'none';
   }
+  function highlightSelector(selector, fallbackText) {
+    var target = null;
+    if (selector) {
+      try { target = document.querySelector(selector); } catch (_) {}
+    }
+    if (!target && fallbackText) {
+      var nodes = document.querySelectorAll('button,a,[role="tab"],[role="button"],input,section,article,div');
+      for (var i = 0; i < nodes.length; i++) {
+        var txt = (nodes[i].innerText || '').trim();
+        if (txt && txt.indexOf(fallbackText) !== -1 && nodes[i].getBoundingClientRect().width > 0) {
+          target = nodes[i];
+          break;
+        }
+      }
+    }
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    setTimeout(function() {
+      var r = target.getBoundingClientRect();
+      if (!flashBox) {
+        flashBox = document.createElement('div');
+        flashBox.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483645;border:2px solid #6366f1;background:#6366f124;border-radius:10px;box-shadow:0 0 0 4px #6366f130;transition:opacity 240ms ease;';
+        document.documentElement.appendChild(flashBox);
+      }
+      flashBox.style.left = Math.max(2, r.left - 4) + 'px';
+      flashBox.style.top = Math.max(2, r.top - 4) + 'px';
+      flashBox.style.width = (r.width + 8) + 'px';
+      flashBox.style.height = (r.height + 8) + 'px';
+      flashBox.style.opacity = '1';
+      flashBox.style.display = 'block';
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(function() {
+        if (flashBox) flashBox.style.opacity = '0';
+      }, 1500);
+    }, 180);
+  }
   function describe(el) {
     const tag = (el.tagName || 'div').toLowerCase();
     const id = el.id ? '#' + el.id : '';
@@ -98,11 +248,53 @@ const ELEMENT_PICKER_SCRIPT = `<script>
     const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
     return { tag, text, selector: tag + id + cls, classes: cls };
   }
+  // Built-in declarative state/screen primitives (data-op-go, data-op-toggle, data-op-tab)
+  document.addEventListener('click', function(e) {
+    if (active) return;
+    var goEl = e.target && e.target.closest ? e.target.closest('[data-op-go]') : null;
+    if (goEl) {
+      var dest = goEl.getAttribute('data-op-go');
+      var screens = document.querySelectorAll('[data-op-screen]');
+      if (screens.length > 0 && dest) {
+        screens.forEach(function(s) {
+          s.setAttribute('data-active', s.getAttribute('data-op-screen') === dest ? 'true' : 'false');
+        });
+      }
+    }
+    var toggleEl = e.target && e.target.closest ? e.target.closest('[data-op-toggle]') : null;
+    if (toggleEl) {
+      var sel = toggleEl.getAttribute('data-op-toggle');
+      var pane = sel ? document.getElementById(sel) || document.querySelector(sel) : null;
+      if (pane) {
+        var open = pane.getAttribute('data-open') === 'true';
+        pane.setAttribute('data-open', open ? 'false' : 'true');
+      }
+    }
+    var tabEl = e.target && e.target.closest ? e.target.closest('[data-op-tab]') : null;
+    if (tabEl) {
+      var group = tabEl.getAttribute('data-op-group') || 'default';
+      var tabVal = tabEl.getAttribute('data-op-tab');
+      document.querySelectorAll('[data-op-tab]').forEach(function(t) {
+        if ((t.getAttribute('data-op-group') || 'default') === group) {
+          t.setAttribute('data-active', t === tabEl ? 'true' : 'false');
+        }
+      });
+      document.querySelectorAll('[data-op-panel]').forEach(function(p) {
+        if ((p.getAttribute('data-op-group') || 'default') === group) {
+          p.setAttribute('data-active', p.getAttribute('data-op-panel') === tabVal ? 'true' : 'false');
+        }
+      });
+    }
+  });
   window.addEventListener('message', function(e) {
-    if (!e.data || e.data.type !== 'openpencil:picker') return;
-    active = Boolean(e.data.enabled);
-    document.documentElement.style.cursor = active ? 'crosshair' : '';
-    if (!active) hideUI();
+    if (!e.data) return;
+    if (e.data.type === 'openpencil:picker') {
+      active = Boolean(e.data.enabled);
+      document.documentElement.style.cursor = active ? 'crosshair' : '';
+      if (!active) hideUI();
+    } else if (e.data.type === 'openpencil:highlight') {
+      highlightSelector(e.data.selector || '', e.data.target || '');
+    }
   });
   document.addEventListener('mousemove', function(e) {
     if (!active) return;
@@ -138,12 +330,89 @@ const ELEMENT_PICKER_SCRIPT = `<script>
 })();
 </script>`
 
-/** Injects the lightweight pick-to-edit bridge only into the live preview Blob (never into exports). */
+/** Injects runtime log bridge, declarative screen/tab primitives, highlight & pick-to-edit into live preview Blob. */
 export function buildPreviewHTMLWithPicker(html: string): string {
-  if (/<\/body>/i.test(html)) {
-    return html.replace(/<\/body>/i, `${ELEMENT_PICKER_SCRIPT}\n</body>`)
+  let out = html
+  if (/<head[^>]*>/i.test(out)) {
+    out = out.replace(/<head[^>]*>/i, (match) => `${match}\n${PLAYER_HEAD_RUNTIME_SCRIPT}`)
+  } else {
+    out = `${PLAYER_HEAD_RUNTIME_SCRIPT}\n${out}`
   }
-  return `${html}\n${ELEMENT_PICKER_SCRIPT}`
+  if (/<\/body>/i.test(out)) {
+    return out.replace(/<\/body>/i, `${ELEMENT_PICKER_SCRIPT}\n</body>`)
+  }
+  return `${out}\n${ELEMENT_PICKER_SCRIPT}`
+}
+
+/**
+ * Static audit for HTML prototypes: verifies clickability/interaction paths, warns against
+ * transition-killing `display:none` screen switches, and cross-checks motion provenance against
+ * the local UI/UX library specs.
+ */
+export function auditHTMLPrototypeStatic(
+  html: string,
+  interactions: readonly HTMLInteractionSpec[] = []
+): HTMLStaticAuditResult {
+  const hasInteractivePath =
+    /\b(?:addEventListener|onclick|onchange|oninput|data-op-go|data-op-toggle|data-op-tab)\b/i.test(
+      html
+    ) || /<(?:details|dialog)\b/i.test(html)
+
+  const usesHardDisplayNoneSwitch =
+    /\.style\.display\s*=\s*['"]none['"]/i.test(html) &&
+    !/data-op-screen|@starting-style/i.test(html)
+
+  const warnings: string[] = []
+  if (!hasInteractivePath) {
+    warnings.push(
+      'No interactive triggers detected (addEventListener / onclick / data-op-go / details / dialog). Prototype may be static.'
+    )
+  }
+  if (usesHardDisplayNoneSwitch) {
+    warnings.push(
+      'Detected `.style.display = "none"` view toggling, which skips CSS transitions. Prefer `[data-op-screen]` / `data-active` opacity+transform or `@starting-style`.'
+    )
+  }
+
+  let libraryCount = 0
+  let customCount = 0
+  const driftWarnings: string[] = []
+  const packMap = new Map(BUILT_IN_UIUX_PACKS.map((pack) => [pack.name.toLowerCase(), pack]))
+
+  for (const item of interactions) {
+    if (item.sourceKind === 'library') {
+      libraryCount += 1
+      const pack = item.packName ? packMap.get(item.packName.toLowerCase()) : undefined
+      if (!pack) {
+        driftWarnings.push(
+          `"${item.target}" cites unknown library "${item.packName ?? ''}" — verify pack name or mark as custom.`
+        )
+        continue
+      }
+      if (
+        pack.name.toLowerCase().includes('coss') &&
+        item.trigger === 'hover' &&
+        /translateY|上浮|位移|lift/i.test(`${item.effect} ${item.timing}`)
+      ) {
+        driftWarnings.push(
+          `"${item.target}" cites COSS UI on hover with translate/lift, which violates COSS UI's zero-displacement hover spec.`
+        )
+      }
+    } else {
+      customCount += 1
+    }
+  }
+
+  return {
+    hasInteractivePath,
+    usesHardDisplayNoneSwitch,
+    warnings,
+    motionProvenance: {
+      libraryCount,
+      customCount,
+      driftWarnings
+    }
+  }
 }
 
 export function getHTMLPrototypeHistory(
@@ -176,6 +445,7 @@ export function setHTMLPrototype(
     html: normalizeHTMLDocument(input.html, title),
     summary: input.summary.trim(),
     librariesUsed: input.librariesUsed.filter((item) => item.trim().length > 0),
+    interactions: input.interactions ? [...input.interactions] : [],
     updatedAt: Date.now()
   }
   const versions = [...(existing?.versions ?? []), record].slice(-MAX_HTML_VERSIONS)

@@ -201,7 +201,14 @@ export async function runEditorTool(call: EditorToolCall): Promise<unknown> {
   try {
     call.signal?.throwIfAborted()
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
-    if (reply && !reply.run.active) return { error: STOPPED_BEFORE_CALL }
+    if (reply && !reply.run.active) {
+      return {
+        error: STOPPED_BEFORE_CALL,
+        code: 'RUN_INACTIVE',
+        retryable: false,
+        hint: 'This reply run is no longer active (stopped or superseded). Do not retry write tool calls.'
+      }
+    }
     if (reply) {
       reply.run.beginTool()
       began = true

@@ -15,7 +15,8 @@ const CATEGORIES = [
   'mcp',
   'recovery',
   'performance',
-  'runtime'
+  'runtime',
+  'prototype'
 ] as const
 
 const LEVELS = ['all', 'problems', 'error', 'warning', 'info', 'debug'] as const
@@ -24,7 +25,7 @@ export function createAppLogTools() {
   return {
     read_app_logs: tool({
       description:
-        'Read recent OpenPencil application logs (autosave/save errors, runtime exceptions, AI tool outcomes, storage/network failures). Call this whenever the user reports a save error, blank canvas, unexpected failure, or wants to diagnose what went wrong.',
+        'Read recent OpenPencil application logs (autosave/save errors, runtime exceptions, HTML Prototype Player console/errors under category="prototype", AI tool outcomes, storage/network failures). Call this whenever the user reports a save error, blank canvas, unclickable prototype, or wants to diagnose what went wrong.',
       inputSchema: z.object({
         level: z
           .enum(LEVELS)
