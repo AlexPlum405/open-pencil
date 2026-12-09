@@ -117,8 +117,7 @@ const submission = useChatSubmission({
 })
 
 const chatInput = useTemplateRef<{
-  restoreDraft: (submission: ChatSubmission) => void
-  dropFiles: (files: File[]) => void
+  restoreDraft: (submission: ChatSubmission) => void; prefillPrompt: (text: string) => void; dropFiles: (files: File[]) => void
 }>('chatInput')
 const panel = useTemplateRef<HTMLElement>('panel')
 // Images dropped anywhere on the chat go to the composer, when there is one to take them.
@@ -746,10 +745,7 @@ function submitStarterPrompt(text: string): void {
               false
             )
         "
-        @prefill-prompt="
-          (prompt) =>
-            chatInput?.restoreDraft({ modelText: prompt, displayText: prompt, images: [], nodes: [] })
-        "
+        @prefill-prompt="(prompt) => chatInput?.prefillPrompt(prompt)"
       />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"

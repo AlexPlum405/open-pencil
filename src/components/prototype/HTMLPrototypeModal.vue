@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 
 import {
   buildPreviewHTMLWithPicker,
@@ -41,7 +41,7 @@ const copied = ref(false)
 const pickerActive = ref(false)
 const runtimeReady = ref(false)
 const drawerTab = ref<InspectorDrawerTab>('closed')
-const blobURL = ref<string | null>(null)
+const previewHTML = ref<string | null>(null)
 const iframeRef = useTemplateRef<HTMLIFrameElement>('previewFrame')
 
 const isOpen = computed(() => htmlPrototypeModalState.value.open)
@@ -62,31 +62,16 @@ const errorLogCount = computed(
   () => htmlPrototypeLogs.value.filter((entry) => entry.level === 'error').length
 )
 
-function revokeBlob(): void {
-  if (blobURL.value) {
-    URL.revokeObjectURL(blobURL.value)
-    blobURL.value = null
-  }
-}
-
 watch(
   [record, reloadKey],
   ([current]) => {
-    revokeBlob()
     pickerActive.value = false
     runtimeReady.value = false
     clearHTMLPrototypeLogs()
-    if (!current) return
-    const previewHTML = buildPreviewHTMLWithPicker(current.html)
-    const blob = new Blob([previewHTML], { type: 'text/html;charset=utf-8' })
-    blobURL.value = URL.createObjectURL(blob)
+    previewHTML.value = current ? buildPreviewHTMLWithPicker(current.html) : null
   },
   { immediate: true }
 )
-
-onUnmounted(() => {
-  revokeBlob()
-})
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.key === 'Escape' && isOpen.value) {
@@ -417,10 +402,10 @@ function exportHTML(): void {
         <div class="flex min-h-0 flex-1 items-center justify-center p-3 sm:p-4">
           <div :class="frameContainerClass" class="transition-[width] duration-200">
             <iframe
-              v-if="blobURL"
+              v-if="previewHTML"
               ref="previewFrame"
-              :key="blobURL"
-              :src="blobURL"
+              :key="`${record.version}-${reloadKey}`"
+              :srcdoc="previewHTML"
               :aria-label="record.title"
               sandbox="allow-scripts allow-forms allow-modals allow-popups"
               class="h-full w-full border-0 bg-white"

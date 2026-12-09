@@ -69,6 +69,7 @@ const {
 const composer = useTemplateRef<{
   restoreDraft: (text: string) => boolean
   insert: (text: string) => void
+  focus: () => void
 }>('composer')
 
 const completions = useComposerCompletions()
@@ -105,7 +106,13 @@ function dropFiles(files: File[]): void {
   void addFiles(files)
 }
 
-defineExpose({ restoreDraft, dropFiles })
+/** Inserts a prefilled prompt into the composer (even if text already exists) and focuses it. */
+function prefillPrompt(text: string): void {
+  composer.value?.insert(text)
+  composer.value?.focus()
+}
+
+defineExpose({ restoreDraft, prefillPrompt, dropFiles })
 
 /** A coding agent sets its own thinking effort, so the composer offers no direct-model levels. */
 const isAgentProvider = computed(() => providerKind(providerID.value) !== 'api')

@@ -316,9 +316,16 @@ const ELEMENT_PICKER_SCRIPT = `<style data-op-runtime>
     label.style.left = Math.max(8, r.left) + 'px';
     label.style.top = Math.max(8, r.top - 24) + 'px';
   }, true);
+  document.addEventListener('pointerdown', function(e) {
+    if (!active) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY) || e.target;
+    if (!el || el === box || el === label) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   document.addEventListener('click', function(e) {
     if (!active) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const el = document.elementFromPoint(e.clientX, e.clientY) || e.target;
     if (!el || el === box || el === label) return;
     e.preventDefault();
     e.stopPropagation();
@@ -330,7 +337,7 @@ const ELEMENT_PICKER_SCRIPT = `<style data-op-runtime>
 })();
 </script>`
 
-/** Injects runtime log bridge, declarative screen/tab primitives, highlight & pick-to-edit into live preview Blob. */
+/** Injects runtime log bridge, declarative screen/tab primitives, highlight & pick-to-edit into live preview HTML. */
 export function buildPreviewHTMLWithPicker(html: string): string {
   let out = html
   if (/<head[^>]*>/i.test(out)) {
@@ -338,8 +345,10 @@ export function buildPreviewHTMLWithPicker(html: string): string {
   } else {
     out = `${PLAYER_HEAD_RUNTIME_SCRIPT}\n${out}`
   }
-  if (/<\/body>/i.test(out)) {
-    return out.replace(/<\/body>/i, `${ELEMENT_PICKER_SCRIPT}\n</body>`)
+  const lower = out.toLowerCase()
+  const lastBodyClose = lower.lastIndexOf('</body>')
+  if (lastBodyClose !== -1) {
+    return `${out.slice(0, lastBodyClose)}${ELEMENT_PICKER_SCRIPT}\n${out.slice(lastBodyClose)}`
   }
   return `${out}\n${ELEMENT_PICKER_SCRIPT}`
 }
